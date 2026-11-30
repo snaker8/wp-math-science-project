@@ -18,7 +18,7 @@ import { createClient } from '@supabase/supabase-js';
 import { extractAnswerNumber } from '../src/lib/exam/exam-problem-mapper';
 import { quickAnswerDisplay } from '../src/components/exam-paper/quick-answer-display';
 
-const OUT_DIR = process.argv[2] || path.join(os.homedir(), 'Desktop', '코어 시리즈 빠른정답');
+const OUT_DIR = (process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : '') || path.join(os.homedir(), 'Desktop', '코어 시리즈 빠른정답');
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const LEVEL_COLOR: Record<string, string> = { '코어 옐로우': '#ca8a04', '코어 블루': '#2563eb', '코어 블랙': '#18181b' };
 
@@ -39,6 +39,7 @@ function renderMixed(s: string): string {
       const tex = m[1].replace(/\\displaystyle/g, '')
         .replace(/\\rm\s*([A-Za-z])/g, '\\mathrm{$1}') // `\rmP` → 글자 rmP 로 새는 것 방지
         .replace(/(^|[^\\a-zA-Z])rm([A-Z]+)/g, '$1$2') // 역슬래시 잃은 `rmP`(원래 \rm P) → P
+        .replace(/(^|[^\\a-zA-Z])rm(cm|mm|km|m|kg|g|L|mL)\b/g, '$1\\,\\mathrm{$2}') // `8rmcm`(원래 8\rm cm) → 8 cm
         .replace(/\\(?:left|right)(?![a-zA-Z])\s*\./g, '')
         .replace(/\\(?:left|right)(?![a-zA-Z])\s*/g, '');
       try { return katex.renderToString(tex, { throwOnError: false, output: 'html' }); }
@@ -93,12 +94,94 @@ function answerHtml(aj: Record<string, any>): { html: string; long: boolean; spa
   return { html: renderMixed(d), long: spanOf(d) > 1, span: spanOf(d) };
 }
 
+let KATEX_CSS = '';
+function pageHtml(docTitle: string, color: string, h1: string, sub: string, meta: string, body: string) {
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(docTitle)}</title><style>
+${KATEX_CSS}
+@page { size: A4; margin: 14mm 13mm 14mm 13mm; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Pretendard', 'Malgun Gothic', '맑은 고딕', sans-serif; color: #111827; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+header { display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 2.5px solid ${color}; padding-bottom: 8px; margin-bottom: 14px; }
+header .k { font-size: 10px; letter-spacing: .22em; color: #6b7280; font-weight: 600; }
+header h1 { margin: 2px 0 0; font-size: 22px; letter-spacing: -.02em; }
+header h1 b { color: ${color}; }
+header .meta { font-size: 11px; color: #6b7280; text-align: right; }
+section { break-inside: avoid; margin-bottom: 12px; }
+h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 5px; font-size: 13px; }
+h3 .no { display: inline-block; min-width: 26px; padding: 1px 6px; border-radius: 4px; background: ${color}; color: #fff; font-size: 11px; text-align: center; }
+h3 .cnt { margin-left: auto; font-size: 10px; color: #9ca3af; font-weight: 500; }
+.grid { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid #d1d5db; border-left: 1px solid #d1d5db; }
+.cell { display: flex; min-height: 26px; border-right: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; }
+.n { flex: 0 0 26px; display: flex; align-items: center; justify-content: center; background: #f3f4f6; color: #6b7280; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.a { flex: 1; display: flex; align-items: center; justify-content: center; padding: 3px 5px; font-size: 13px; line-height: 1.35; text-align: center; min-width: 0; overflow-wrap: anywhere; }
+.cell.long .a { justify-content: flex-start; text-align: left; font-size: 11.5px; line-height: 2.1; }
+.a .katex { font-size: 1.02em; }
+.ln { margin: 4px 0; line-height: 1.6; }
+.none { color: #d1d5db; }
+footer { margin-top: 10px; font-size: 9.5px; color: #9ca3af; text-align: right; }
+.sub { font-size: 12px; color: #374151; margin-top: 3px; font-weight: 600; }
+</style></head><body>
+<header><div><div class="k">QUICK ANSWER</div><h1>${h1}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>
+<div class="meta">${meta}</div></header>
+${body}
+</body></html>`;
+}
+
+/** 문항 목록 → 칸 HTML */
+function cellsOf(eps: any[], label: string, acc: { missing: number; bad: string[] }) {
+  return eps.map((ep: any, i: number) => {
+    const a = answerHtml(ep.problems?.answer_json || {});
+    if (a.html.includes('class="none">-')) acc.missing++;
+    if (a.bad) acc.bad.push(`${label} ${ep.no ?? i + 1}번`);
+    const body = a.html.includes('<br>') ? a.html.split('<br>').map((x) => `<div class="ln">${x}</div>`).join('') : a.html;
+    return `<div class="cell${a.long ? ' long' : ''}" style="grid-column: span ${a.span}"><div class="n">${String(ep.no ?? i + 1).padStart(2, '0')}</div><div class="a"><span class="v">${body}</span></div></div>`;
+  });
+}
+
+/**
+ * 폴더 모드 — 폴더 안 시험지 한 장 = 빠른정답 PDF 한 부. 단원(수학비서 대단원)별로 나눠 싣는다. 번호는 교재 번호 그대로.
+ *   npx tsx scripts/build-core-answer-sheets.ts --folder "동부산 2026 기말 대비" [출력폴더] [--label "2026 2학기 기말 내신대비"]
+ */
+async function folderMode(folderName: string, outDir: string, label: string) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const { data: fo } = await sb.from('book_groups').select('id').eq('name', folderName).is('deleted_at', null).limit(1).single();
+  const { data: exams } = await sb.from('exams').select('id,title').eq('book_group_id', fo!.id).is('deleted_at', null).order('title');
+  const { data: l1 } = await sb.from('mathsecr_types').select('subject_code,level1_code,level1_name').eq('depth', 2);
+  const unitName = new Map((l1 || []).map((r: any) => [`MS${r.subject_code}-${r.level1_code}`, r.level1_name as string]));
+  for (const ex of exams || []) {
+    const { data: eps, error } = await sb.from('exam_problems').select('sequence_number, problem_id, problems(answer_json)').eq('exam_id', ex.id).order('sequence_number');
+    if (error) throw new Error(error.message);
+    const ids = (eps || []).map((e: any) => e.problem_id);
+    const { data: cls } = await sb.from('classifications').select('problem_id,type_code,created_at').in('problem_id', ids).order('created_at', { ascending: false });
+    const unitOf = new Map<string, string>();
+    for (const c of cls || []) if (!unitOf.has(c.problem_id) && /^MS\d\d-\d\d/.test(c.type_code || '')) unitOf.set(c.problem_id, unitName.get(c.type_code.slice(0, 7)) || '기타');
+    const groups: Array<{ unit: string; eps: any[] }> = [];
+    (eps || []).forEach((e: any, i: number) => {
+      const u = unitOf.get(e.problem_id) || '기타';
+      if (!groups.length || groups[groups.length - 1].unit !== u) groups.push({ unit: u, eps: [] });
+      groups[groups.length - 1].eps.push({ ...e, no: i + 1 });
+    });
+    const acc = { missing: 0, bad: [] as string[] };
+    polluted = 0;
+    const sections = groups.map((g, gi) => `<section><h3><span class="no">${String(gi + 1).padStart(2, '0')}</span>${esc(g.unit)}<span class="cnt">${g.eps[0].no}~${g.eps[g.eps.length - 1].no}번 · ${g.eps.length}문항</span></h3><div class="grid">${cellsOf(g.eps, g.unit, acc).join('')}</div></section>`);
+    const m = ex.title.match(/^\[(.+?)\].*?·\s*(.+)$/);
+    const head = m ? `<b>${esc(m[1])}</b> ${esc(m[2])}` : esc(ex.title);
+    const html = pageHtml(`${ex.title} 빠른정답`, '#111827', `${head}`, `${label} 빠른정답`, `${(eps || []).length}문항<br>과사람 동부산`, sections.join('\n'));
+    const safe = ex.title.replace(/[\\/:*?"<>|]/g, '');
+    const htmlPath = path.join(os.tmpdir(), `answers-${ex.id}.html`);
+    fs.writeFileSync(htmlPath, html, 'utf8');
+    const pdfPath = path.join(outDir, `${safe} 빠른정답.pdf`);
+    execFileSync(CHROME, ['--headless=new', '--disable-gpu', '--no-pdf-header-footer', `--print-to-pdf=${pdfPath}`, `file:///${htmlPath.replace(/\\/g, '/')}`], { stdio: 'ignore' });
+    console.log(`${ex.title}: ${(eps || []).length}문항 · 단원 ${groups.length} · 정답 없음 ${acc.missing} · 해설 섞인 답 정리 ${polluted} · 「해설」만 ${acc.bad.length}${acc.bad.length ? ` (${acc.bad.join(', ')})` : ''}`);
+  }
+}
+
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const { data: root } = await sb.from('book_groups').select('id').eq('name', '코어 시리즈').is('parent_id', null)
     .is('deleted_at', null).is('institute_id', null).single();
   const { data: levels } = await sb.from('book_groups').select('id,name').eq('parent_id', root!.id).is('deleted_at', null);
-  const katexCss = fs.readFileSync(path.join(process.cwd(), 'node_modules/katex/dist/katex.min.css'), 'utf8')
+  KATEX_CSS = fs.readFileSync(path.join(process.cwd(), 'node_modules/katex/dist/katex.min.css'), 'utf8')
     .replace(/url\(fonts\//g, `url(file:///${path.join(process.cwd(), 'node_modules/katex/dist/fonts').replace(/\\/g, '/')}/`);
 
   for (const lv of (levels || []).sort((a, b) => ['코어 옐로우', '코어 블루', '코어 블랙'].indexOf(a.name) - ['코어 옐로우', '코어 블루', '코어 블랙'].indexOf(b.name))) {
@@ -126,34 +209,7 @@ async function main() {
       }
       const color = LEVEL_COLOR[lv.name] || '#111827';
       const title = `${lv.name} ${sj.name}`;
-      const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)} 빠른정답</title><style>
-${katexCss}
-@page { size: A4; margin: 14mm 13mm 14mm 13mm; }
-* { box-sizing: border-box; }
-body { margin: 0; font-family: 'Pretendard', 'Malgun Gothic', '맑은 고딕', sans-serif; color: #111827; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-header { display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 2.5px solid ${color}; padding-bottom: 8px; margin-bottom: 14px; }
-header .k { font-size: 10px; letter-spacing: .22em; color: #6b7280; font-weight: 600; }
-header h1 { margin: 2px 0 0; font-size: 22px; letter-spacing: -.02em; }
-header h1 b { color: ${color}; }
-header .meta { font-size: 11px; color: #6b7280; text-align: right; }
-section { break-inside: avoid; margin-bottom: 12px; }
-h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 5px; font-size: 13px; }
-h3 .no { display: inline-block; min-width: 26px; padding: 1px 6px; border-radius: 4px; background: ${color}; color: #fff; font-size: 11px; text-align: center; }
-h3 .cnt { margin-left: auto; font-size: 10px; color: #9ca3af; font-weight: 500; }
-.grid { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid #d1d5db; border-left: 1px solid #d1d5db; }
-.cell { display: flex; min-height: 26px; border-right: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; }
-.n { flex: 0 0 26px; display: flex; align-items: center; justify-content: center; background: #f3f4f6; color: #6b7280; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.a { flex: 1; display: flex; align-items: center; justify-content: center; padding: 3px 5px; font-size: 13px; line-height: 1.35; text-align: center; min-width: 0; overflow-wrap: anywhere; }
-.cell.long .a { justify-content: flex-start; text-align: left; font-size: 11.5px; line-height: 2.1; }
-.a .katex { font-size: 1.02em; }
-.ln { margin: 4px 0; line-height: 1.6; }
-.none { color: #d1d5db; }
-footer { margin-top: 10px; font-size: 9.5px; color: #9ca3af; text-align: right; }
-</style></head><body>
-<header><div><div class="k">QUICK ANSWER</div><h1><b>${esc(lv.name)}</b> ${esc(sj.name)} 빠른정답</h1></div>
-<div class="meta">${(exams || []).length}단원 · ${total}문항<br>과사람</div></header>
-${sections.join('\n')}
-</body></html>`;
+      const html = pageHtml(`${title} 빠른정답`, color, `<b>${esc(lv.name)}</b> ${esc(sj.name)} 빠른정답`, '', `${(exams || []).length}단원 · ${total}문항<br>과사람`, sections.join('\n'));
       const htmlPath = path.join(os.tmpdir(), `core-answers-${lv.name}-${sj.name}.html`);
       fs.writeFileSync(htmlPath, html, 'utf8');
       const pdfPath = path.join(OUT_DIR, `${title} 빠른정답.pdf`);
@@ -163,4 +219,14 @@ ${sections.join('\n')}
   }
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+const fi = process.argv.indexOf('--folder');
+if (fi > 0) {
+  KATEX_CSS = fs.readFileSync(path.join(process.cwd(), 'node_modules/katex/dist/katex.min.css'), 'utf8')
+    .replace(/url\(fonts\//g, `url(file:///${path.join(process.cwd(), 'node_modules/katex/dist/fonts').replace(/\\/g, '/')}/`);
+  const li = process.argv.indexOf('--label');
+  const rest = process.argv.slice(2).filter((a, i, arr) => !a.startsWith('--') && arr[i - 1] !== '--folder' && arr[i - 1] !== '--label');
+  folderMode(process.argv[fi + 1], rest[0] || path.join(os.homedir(), 'Desktop', process.argv[fi + 1] + ' 빠른정답'), li > 0 ? process.argv[li + 1] : '')
+    .catch((e) => { console.error(e); process.exit(1); });
+} else {
+  main().catch((e) => { console.error(e); process.exit(1); });
+}
