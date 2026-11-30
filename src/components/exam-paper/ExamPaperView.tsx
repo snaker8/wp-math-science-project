@@ -285,6 +285,32 @@ export function ExamPaperView({
   const [cover, setCover] = useState<CoverSettings>(DEFAULT_COVER);
   const [showCoverPanel, setShowCoverPanel] = useState(false);
   const coverPanelRef = useRef<HTMLDivElement>(null);
+  // ★ 표지는 시험지에 붙는다 (2026-11-30 대표 「들어가니 표지 있던게 사라졌는데 / 코어 표지도 없고」).
+  //   열 때 exams.settings.cover 를 불러오고, 바꾸면 0.8초 뒤 저장. 불러온 값과 같으면 저장하지 않는다
+  //   (열기만 해도 저장 요청이 나가거나, 불러오기 전 기본값이 저장값을 덮는 일 방지).
+  const coverSavedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!examId) return;
+    let cancelled = false;
+    fetch(`/api/exams/${examId}/cover`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (cancelled) return;
+      const saved = d?.cover && typeof d.cover === 'object' ? { ...DEFAULT_COVER, ...d.cover } as CoverSettings : null;
+      coverSavedRef.current = JSON.stringify(saved ?? DEFAULT_COVER);
+      if (saved) setCover(saved);
+    }).catch(() => { if (!cancelled) coverSavedRef.current = JSON.stringify(DEFAULT_COVER); });
+    return () => { cancelled = true; };
+  }, [examId]);
+  useEffect(() => {
+    if (!examId || coverSavedRef.current === null) return; // 아직 못 불러옴 — 저장 금지
+    const json = JSON.stringify(cover);
+    if (json === coverSavedRef.current) return;
+    const t = setTimeout(() => {
+      fetch(`/api/exams/${examId}/cover`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cover }) })
+        .then((r) => { if (r.ok) coverSavedRef.current = json; })
+        .catch(() => { /* 다음 변경 때 다시 시도 */ });
+    }, 800);
+    return () => clearTimeout(t);
+  }, [cover, examId]);
   // ★ 미리보기 줌 (0.5~1.5) — .exam-page 부모 래퍼에만 적용, 인쇄물(클론)엔 영향 없음
   const [zoom, setZoom] = useState(1);
   // ★ 칸 폭 자동 맞춤 (2026-10-11 대표 출제 화면 캡처: "이렇게 나오면 보이지도 않고") — 좁은 칸(출제 미리보기 등)에서
@@ -1405,7 +1431,7 @@ export function ExamPaperView({
         <div style={{ zoom: zoom * fitScale }} className="flex flex-col items-center w-full">
         {/* ★ 표지 — .exam-page 라 인쇄 클론에 첫 장으로 들어간다(문제지 출력 시에만). 페이지 번호엔 안 센다 */}
         {cover.on && (
-          <CoverPage settings={cover} examTitle={examTitle} meta={examMeta} problemCount={problems.length} accent={headerColor} width={A4_W} height={A4_H} />
+          <CoverPage settings={cover} examTitle={examTitle} meta={examMeta} problemCount={problems.length} accent={(cover.accent || "").trim() || headerColor} width={A4_W} height={A4_H} />
         )}
         {pages.map((pageProblems, pageIdx) => { const pp = pagePads(pageIdx); return (
           <div
@@ -1554,7 +1580,7 @@ export function ExamPaperView({
         )}
         {/* ★ 뒷표지 (2026-11-28 대표 「앞뒤 표지 세트로」) — 인쇄에선 buildPrintRoot 가 맨 끝으로 옮긴다 */}
         {withBackCover && (
-          <CoverBackPage settings={cover} examTitle={examTitle} meta={examMeta} accent={headerColor} width={A4_W} height={A4_H} />
+          <CoverBackPage settings={cover} examTitle={examTitle} meta={examMeta} accent={(cover.accent || "").trim() || headerColor} width={A4_W} height={A4_H} />
         )}
         </div>
       </div>

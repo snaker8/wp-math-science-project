@@ -58,6 +58,8 @@ export type CoverSettings = {
   back?: boolean;
   /** 뒷표지 문구 (빈값이면 문구 없이 학원명·제목만) */
   backNote?: string;
+  /** 표지 강조색 (빈값 = 인쇄 머리말 색). 코어 옐로우·블루·블랙처럼 교재마다 색이 정해진 표지를 시험지에 저장할 때 (2026-11-30) */
+  accent?: string;
 };
 
 export type CoverTextField = 'title' | 'subtitle' | 'academy' | 'info' | 'note';
