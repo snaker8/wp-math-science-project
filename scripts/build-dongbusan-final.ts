@@ -44,7 +44,8 @@ const TARGETS: Target[] = [
   { school: '신곡중', grade: '중2', date: '12/07', units: M2 },
   { school: '양운중', grade: '중1', date: '12/07', units: ['다면체와 회전체', '입체도형의 겉넓이와 부피', '자료의 정리와 해석'] },
   { school: '해강중', grade: '중1', date: '12/07', units: ['작도와 합동', ...M1] },
-  { school: '해강중', grade: '중2', date: '12/07', units: M2 },
+  // 시트 「확인」은 닮음부터였으나 해강중 중간이 이미 「도형의 닮음」까지(교과서 138~215쪽) → 평행선부터 (대표 2026-11-30 「진행」)
+  { school: '해강중', grade: '중2', date: '12/07', units: M2.slice(1), note: '중간에 도형의 닮음까지 봄 — 기말은 평행선부터' },
   { school: '부흥중', grade: '중1', date: '12/08', units: ['다면체와 회전체', '입체도형의 겉넓이와 부피', '자료의 정리와 해석'] },
   { school: '부흥중', grade: '중2', date: '12/08', units: M2 },
   { school: '센텀중', grade: '중2', date: '12/08', units: M2.slice(1) },
