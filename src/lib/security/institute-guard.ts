@@ -25,6 +25,7 @@
 //   - 후일 학원별 자산 격리로 전환 시 env 만 끄면 됨.
 // ============================================================================
 
+import { isLoginBlocked } from '@/lib/students/enrollment-status';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { TRACK_SPLIT_ENABLED } from '@/lib/featureFlags';
 import { DEFAULT_SUBJECT_TRACK, isSubjectTrack, type SubjectTrack } from '@/types/track';
@@ -124,7 +125,7 @@ export async function getUserAccessScope(
   // 1) users 테이블에서 institute/organization/role + subject_track 조회
   const { data: userRow, error } = await adminClient
     .from('users')
-    .select('institute_id, organization_id, role, subject_tracks, active_subject_track, deleted_at')
+    .select('institute_id, organization_id, role, subject_tracks, active_subject_track, deleted_at, enrollment_status')
     .eq('id', userId)
     .maybeSingle();
 
@@ -135,6 +136,10 @@ export async function getUserAccessScope(
   // ★ 퇴원·퇴사 보관 계정은 API 접근 차단 (2026-08-29). 미들웨어 차단만으로는
   //   API 직접 호출(토큰 보유)이 막히지 않아 서버 가드에도 건다.
   if ((userRow as { deleted_at?: string | null } | null)?.deleted_at) {
+    throw new Error('ACCOUNT_ARCHIVED');
+  }
+  // 휴원 학생도 같은 차단 (2026-12-01). 퇴원·삭제는 위 deleted_at 으로 이미 막힌다.
+  if (isLoginBlocked((userRow as { enrollment_status?: string | null } | null)?.enrollment_status)) {
     throw new Error('ACCOUNT_ARCHIVED');
   }
 

@@ -3,6 +3,7 @@
 // Next.js 미들웨어에서 사용하는 Supabase 클라이언트
 // ============================================================================
 
+import { isLoginBlocked } from '@/lib/students/enrollment-status';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextRequest, NextResponse } from 'next/server';
 import { isSubjectTrack, type SubjectTrack } from '@/lib/subject-track';
@@ -80,6 +81,8 @@ type CachedUserRow = {
   preferences: unknown; subject_tracks: unknown; active_subject_track: unknown;
   /** 퇴원·퇴사 보관 처리 시각. NOT NULL 이면 로그인 차단 (2026-08-29) */
   deleted_at: string | null;
+  /** 학생 재원 상태 — 'on_leave'(휴원)면 로그인 차단 (2026-12-01). 퇴원·삭제는 deleted_at 으로 막힌다 */
+  enrollment_status?: string | null;
 };
 const userRowCache = new Map<string, { row: CachedUserRow; t: number }>();
 
@@ -136,7 +139,7 @@ export async function getAuthUser(supabase: ReturnType<typeof createServerClient
     } else {
       const { data: fresh, error: userError } = await supabase
         .from('users')
-        .select('role, institute_id, full_name, preferences, subject_tracks, active_subject_track, deleted_at')
+        .select('role, institute_id, full_name, preferences, subject_tracks, active_subject_track, deleted_at, enrollment_status')
         .eq('id', user.id)
         .single();
 
@@ -156,7 +159,7 @@ export async function getAuthUser(supabase: ReturnType<typeof createServerClient
     //   없어 보관된 계정도 그대로 로그인됐다. 여기서 null 을 반환하면 미들웨어가
     //   비인증으로 처리해 로그인 화면으로 보낸다.
     //   ※ 캐시 TTL(60초) 때문에 이미 세션이 열린 사용자는 최대 60초 뒤 차단된다.
-    if (userData.deleted_at) {
+    if (userData.deleted_at || isLoginBlocked(userData.enrollment_status)) {
       return null;
     }
 

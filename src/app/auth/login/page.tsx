@@ -119,6 +119,9 @@ export default function LoginPage() {
         setError(loginType === 'student'
           ? '계정 활성화가 필요합니다. 학원 관리자에게 문의하세요.'
           : '이메일 인증이 필요합니다. 이메일을 확인해주세요.');
+      } else if (errorMessage.toLowerCase().includes('banned')) {
+        // 휴원·퇴원 학생 — /api/students/[id]/status 가 auth ban 을 건다 (2026-12-01)
+        setError('휴원·퇴원 처리된 계정입니다. 학원에 문의하세요.');
       } else if (errorMessage.toLowerCase().includes('already')) {
         setError(`이미 등록된 ${idLabel} 입니다.`);
       } else {

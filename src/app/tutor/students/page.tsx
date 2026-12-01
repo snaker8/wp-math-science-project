@@ -20,7 +20,6 @@ import {
   Check,
   Pencil,
   KeyRound,
-  Trash2,
   ClipboardList,
   AlertTriangle,
   RefreshCw,
@@ -28,6 +27,34 @@ import {
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { gradeIntToLabel } from '@/lib/students/grade-label';
 import { MOCK_EXAM_TYPES, MOCK_EXAM_LABELS, type MockExamType } from '@/lib/students/mock-exam-types';
+import {
+  ENROLLMENT_LABEL,
+  ENROLLMENT_TRANSITIONS,
+  normalizeEnrollmentStatus,
+  type EnrollmentAction,
+  type EnrollmentStatus,
+} from '@/lib/students/enrollment-status';
+
+type EnrollmentTab = Exclude<EnrollmentStatus, 'deleted'>;
+const TAB_ORDER: EnrollmentTab[] = ['active', 'on_leave', 'withdrawn'];
+// 탭별로 할 수 있는 동작 (삭제는 퇴원 탭에서만, 한 명씩)
+const TAB_ACTIONS: Record<EnrollmentTab, EnrollmentAction[]> = {
+  active: ['leave', 'withdraw'],
+  on_leave: ['return', 'withdraw'],
+  withdrawn: ['restore', 'delete'],
+};
+const ACTION_HELP: Record<EnrollmentAction, string> = {
+  leave: '휴원하면 학생 로그인이 막히고 출제·배정 목록에서 빠집니다. 반과 기록은 그대로 둡니다.',
+  return: '복귀하면 다시 로그인할 수 있고 출제·배정 목록에 돌아옵니다.',
+  withdraw: '퇴원하면 학생 로그인이 막히고 반에서 빠집니다. 성적·풀이 기록은 남고, 퇴원 탭에서 언제든 복원할 수 있습니다.',
+  restore: '복원하면 다시 로그인할 수 있고 퇴원 전에 있던 반으로 돌아갑니다.',
+  delete: '이름·연락처·상담·성적표·학부모 공유 링크를 지웁니다. 되돌릴 수 없습니다. 문항 풀이 기록은 이름 없이 남아 문항 정답률 같은 공통 통계에 계속 쓰입니다.',
+};
+function fmtDate(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+}
 
 interface Student {
   id: string;
@@ -44,6 +71,9 @@ interface Student {
   lastActivity: string | null;
   totalProblems: number | null; // null = 집계 미구현 (거짓 0 대신 '—' 표시)
   correctRate: number | null; // null = 집계 미구현
+  enrollmentStatus: EnrollmentTab; // 재원·휴원·퇴원 (2026-12-01)
+  statusChangedAt: string | null;
+  statusNote: string | null;
 }
 
 // 모의고사 점수 입력 폼 (4종 × 점수/날짜/메모) — 자사관 플래너 연동
@@ -71,7 +101,14 @@ export default function TutorStudentsPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterClass, setFilterClass] = useState('전체');
-  const [filterStatus, setFilterStatus] = useState('전체');
+  // 재원·휴원·퇴원 탭 + 상태 바꾸기 (2026-12-01, 매쓰홀릭 「등록|퇴원」 참고)
+  const [tab, setTab] = useState<EnrollmentTab>('active');
+  const [canManageStatus, setCanManageStatus] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [statusDialog, setStatusDialog] = useState<{ action: EnrollmentAction; targets: Student[] } | null>(null);
+  const [statusNote, setStatusNote] = useState('');
+  const [confirmName, setConfirmName] = useState('');
+  const [statusBusy, setStatusBusy] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
   // 직접 등록 모달
   const [showDirectAdd, setShowDirectAdd] = useState(false);
@@ -205,16 +242,43 @@ export default function TutorStudentsPage() {
     }
   };
 
-  const handleDelete = async (s: Student) => {
-    if (!confirm(`${s.name} 학생을 삭제하시겠어요?\n학습 이력은 보존되며 학생 로그인은 차단됩니다.`)) return;
-    try {
-      const res = await fetch(`/api/students/${s.id}`, { method: 'DELETE' });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || '삭제 실패');
-      loadStudents();
-    } catch (e) {
-      alert((e as Error).message);
+  const openStatusDialog = (action: EnrollmentAction, targets: Student[]) => {
+    if (targets.length === 0) return;
+    setStatusDialog({ action, targets });
+    setStatusNote('');
+    setConfirmName('');
+  };
+
+  const runStatusChange = async () => {
+    if (!statusDialog) return;
+    const { action, targets } = statusDialog;
+    if (action === 'delete' && confirmName.trim() !== targets[0].name) return;
+    setStatusBusy(true);
+    const failed: string[] = [];
+    // 한 명씩 차례로 (Vercel 서버 체인 대신 클라이언트 순차 — CLAUDE.md #5)
+    for (const t of targets) {
+      try {
+        const res = await fetch(`/api/students/${t.id}/status`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action,
+            source: t.source,
+            note: statusNote.trim() || undefined,
+            confirmName: action === 'delete' ? confirmName.trim() : undefined,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) failed.push(`${t.name}: ${json.error || res.status}`);
+      } catch (e) {
+        failed.push(`${t.name}: ${(e as Error).message}`);
+      }
     }
+    setStatusBusy(false);
+    setStatusDialog(null);
+    setSelectedIds(new Set());
+    if (failed.length) alert(`${failed.length}명은 바꾸지 못했습니다\n${failed.join('\n')}`);
+    loadStudents();
   };
 
   // ── 모의고사 점수 (자사관 플래너 연동) ──────────────────────────────
@@ -338,7 +402,7 @@ export default function TutorStudentsPage() {
           totalProblems: 0,
           correctRate: 0,
         },
-      ]);
+      ].map((m) => ({ ...m, enrollmentStatus: 'active' as const, statusChangedAt: null, statusNote: null })) as Student[]);
       setLoading(false);
       return;
     }
@@ -348,7 +412,8 @@ export default function TutorStudentsPage() {
       //   STUDENT role 사용자 전체 반환. 반(class) 배정 여부와 무관.
       //   기존엔 class_enrollments 기반이라 반 미배정 학생 (직접 등록) 이 목록에
       //   안 나오던 사고 차단 (2026-05-15).
-      const res = await fetch('/api/users/students');
+      // ?status=all — 퇴원생까지 받아 탭으로 나눈다
+      const res = await fetch('/api/users/students?status=all', { cache: 'no-store' });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
         console.error('[students] API error:', errBody.error || res.statusText);
@@ -356,7 +421,8 @@ export default function TutorStudentsPage() {
         setError(errBody.error || '서버 오류가 발생했습니다. 다시 시도해주세요.');
         return;
       }
-      const { students: apiStudents = [] } = await res.json();
+      const { students: apiStudents = [], canManageStatus: canManage = false } = await res.json();
+      setCanManageStatus(canManage === true);
 
       // (옵션) 반 배정 정보 — 본 강사의 classes·enrollments 추가 조회해서 className 채움.
       //   학생 목록 노출에는 영향 X. 실패해도 학생 목록은 그대로.
@@ -392,7 +458,7 @@ export default function TutorStudentsPage() {
         }
       }
 
-      const studentList: Student[] = (apiStudents as Array<{ id: string; name: string; email: string; phone: string | null; grade: string; school?: string | null; source?: 'user' | 'roster' }>).map((s) => {
+      const studentList: Student[] = (apiStudents as Array<{ id: string; name: string; email: string; phone: string | null; grade: string; school?: string | null; source?: 'user' | 'roster'; enrollmentStatus?: string; statusChangedAt?: string | null; statusNote?: string | null }>).map((s) => {
         const enrollment = enrollmentMap.get(s.id);
         return {
           id: s.id,
@@ -410,6 +476,12 @@ export default function TutorStudentsPage() {
           lastActivity: null,
           totalProblems: null,
           correctRate: null,
+          enrollmentStatus: (() => {
+            const st = normalizeEnrollmentStatus(s.enrollmentStatus);
+            return st === 'deleted' ? 'withdrawn' : st;
+          })(),
+          statusChangedAt: s.statusChangedAt || null,
+          statusNote: s.statusNote || null,
         };
       });
 
@@ -423,11 +495,12 @@ export default function TutorStudentsPage() {
   };
 
   // ★ 반 없는 학생(className null/빈값 = 미배정)도 모아볼 수 있게 '미배정' 칩 추가.
-  const hasUnassigned = students.some((s) => !s.className);
-  const classNames = ['전체', ...(hasUnassigned ? ['미배정'] : []), ...new Set(students.map((s) => s.className).filter(Boolean))];
-  const statuses = ['전체', 'ACCEPTED', 'PENDING'];
+  const tabStudents = students.filter((s) => s.enrollmentStatus === tab);
+  const tabCount = (t: EnrollmentTab) => students.filter((s) => s.enrollmentStatus === t).length;
+  const hasUnassigned = tabStudents.some((s) => !s.className);
+  const classNames = ['전체', ...(hasUnassigned ? ['미배정'] : []), ...new Set(tabStudents.map((s) => s.className).filter(Boolean))];
 
-  const filteredStudents = students.filter((student) => {
+  const filteredStudents = tabStudents.filter((student) => {
     // ★ name/email 이 null 일 수 있음(명단 학생은 email 없음) → null 가드 (검색 시 toLowerCase 크래시 차단)
     const q = searchQuery.toLowerCase();
     const matchesSearch =
@@ -436,9 +509,7 @@ export default function TutorStudentsPage() {
     const matchesClass =
       filterClass === '전체' ||
       (filterClass === '미배정' ? !student.className : student.className === filterClass);
-    const matchesStatus = filterStatus === '전체' || student.status === filterStatus;
-
-    return matchesSearch && matchesClass && matchesStatus;
+    return matchesSearch && matchesClass;
   });
 
   if (loading) {
@@ -469,27 +540,26 @@ export default function TutorStudentsPage() {
         </div>
       </header>
 
-      {/* Stats */}
-      <div className="stats-row">
-        <div className="stat-item">
-          <GraduationCap size={20} />
-          <span className="stat-value">{students.length}</span>
-          <span className="stat-label">전체 학생</span>
-        </div>
-        <div className="stat-item active">
-          <User size={20} />
-          <span className="stat-value">
-            {students.filter((s) => s.status === 'ACCEPTED').length}
+      {/* 재원·휴원·퇴원 탭 */}
+      <div className="enroll-tabs" role="tablist">
+        {TAB_ORDER.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            className={`enroll-tab ${tab === t ? 'on' : ''}`}
+            onClick={() => { setTab(t); setSelectedIds(new Set()); setFilterClass('전체'); }}
+          >
+            {ENROLLMENT_LABEL[t]}
+            <span className="enroll-count">{tabCount(t)}</span>
+          </button>
+        ))}
+        {tab !== 'active' && (
+          <span className="enroll-hint">
+            {tab === 'on_leave' ? '휴원생은 로그인할 수 없고 출제·배정 목록에서 빠집니다.' : '퇴원생은 로그인할 수 없습니다. 복원하면 전에 있던 반으로 돌아갑니다.'}
           </span>
-          <span className="stat-label">활성 학생</span>
-        </div>
-        <div className="stat-item pending">
-          <Mail size={20} />
-          <span className="stat-value">
-            {students.filter((s) => s.status === 'PENDING').length}
-          </span>
-          <span className="stat-label">대기 중</span>
-        </div>
+        )}
       </div>
 
       {/* Filters */}
@@ -513,13 +583,26 @@ export default function TutorStudentsPage() {
               </option>
             ))}
           </select>
-          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-            <option value="전체">상태</option>
-            <option value="ACCEPTED">활성</option>
-            <option value="PENDING">대기중</option>
-          </select>
         </div>
       </div>
+
+      {/* 여러 명 한꺼번에 — 원장급만. 삭제는 한 명씩(이름 확인) */}
+      {canManageStatus && selectedIds.size > 0 && (
+        <div className="bulk-bar">
+          <span>{selectedIds.size}명 선택</span>
+          {TAB_ACTIONS[tab].filter((a) => a !== 'delete').map((a) => (
+            <button
+              key={a}
+              type="button"
+              className={`bulk-btn ${a === 'withdraw' ? 'danger' : ''}`}
+              onClick={() => openStatusDialog(a, filteredStudents.filter((s) => selectedIds.has(s.id)))}
+            >
+              {ENROLLMENT_TRANSITIONS[a].label}
+            </button>
+          ))}
+          <button type="button" className="bulk-btn ghost" onClick={() => setSelectedIds(new Set())}>선택 해제</button>
+        </div>
+      )}
 
       {/* Student List */}
       {error ? (
@@ -541,17 +624,44 @@ export default function TutorStudentsPage() {
       ) : filteredStudents.length === 0 ? (
         <div className="empty-state">
           <GraduationCap size={48} />
-          <h3>등록된 학생이 없습니다</h3>
-          <p>학생을 직접 등록하여 시작하세요</p>
-          <button className="btn-secondary" onClick={() => { setShowDirectAdd(true); setCredentials(null); }}>
-            <UserPlus size={18} />
-            첫 학생 등록
-          </button>
+          <h3>{tab === 'active' ? '등록된 학생이 없습니다' : `${ENROLLMENT_LABEL[tab]} 학생이 없습니다`}</h3>
+          {tab === 'active' && (
+            <>
+              <p>학생을 직접 등록하여 시작하세요</p>
+              <button className="btn-secondary" onClick={() => { setShowDirectAdd(true); setCredentials(null); }}>
+                <UserPlus size={18} />
+                첫 학생 등록
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className="student-list">
+          {canManageStatus && (
+            <label className="select-all">
+              <input
+                type="checkbox"
+                checked={filteredStudents.length > 0 && filteredStudents.every((s) => selectedIds.has(s.id))}
+                onChange={(e) => setSelectedIds(e.target.checked ? new Set(filteredStudents.map((s) => s.id)) : new Set())}
+              />
+              전체 선택 ({filteredStudents.length}명)
+            </label>
+          )}
           {filteredStudents.map((student) => (
-            <div key={student.id} className="student-card">
+            <div key={student.id} className={`student-card ${student.enrollmentStatus !== 'active' ? 'inactive' : ''}`}>
+              {canManageStatus && (
+                <input
+                  type="checkbox"
+                  className="row-check"
+                  aria-label={`${student.name} 선택`}
+                  checked={selectedIds.has(student.id)}
+                  onChange={(e) => {
+                    const next = new Set(selectedIds);
+                    if (e.target.checked) next.add(student.id); else next.delete(student.id);
+                    setSelectedIds(next);
+                  }}
+                />
+              )}
               <div className="student-avatar">
                 {student.name.charAt(0)}
               </div>
@@ -600,6 +710,12 @@ export default function TutorStudentsPage() {
                     </span>
                   )}
                 </div>
+                {student.enrollmentStatus !== 'active' && (
+                  <div className="status-line">
+                    {ENROLLMENT_LABEL[student.enrollmentStatus]} {fmtDate(student.statusChangedAt)}
+                    {student.statusNote ? ` · ${student.statusNote}` : ''}
+                  </div>
+                )}
               </div>
 
               <div className="student-stats">
@@ -675,28 +791,78 @@ export default function TutorStudentsPage() {
                     >
                       <KeyRound size={14} />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(student)}
-                      title="학생 삭제 (학습 이력 보존)"
-                      style={{
-                        padding: '6px 8px',
-                        background: 'transparent',
-                        border: '1px solid #7f1d1d',
-                        borderRadius: 6,
-                        color: '#f87171',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <Trash2 size={14} />
-                    </button>
                   </>
                 )}
+                {/* 재원 상태 바꾸기 — 원장급만, 글자 버튼 (아이콘만 있던 휴지통 대체) */}
+                {canManageStatus && TAB_ACTIONS[student.enrollmentStatus].map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    className={`status-btn ${a === 'withdraw' || a === 'delete' ? 'danger' : ''}`}
+                    onClick={() => openStatusDialog(a, [student])}
+                  >
+                    {ENROLLMENT_TRANSITIONS[a].label}
+                  </button>
+                ))}
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* 재원 상태 바꾸기 확인 */}
+      {statusDialog && (
+        <div className="modal-overlay" onClick={() => !statusBusy && setStatusDialog(null)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 style={{ margin: 0 }}>
+                {statusDialog.targets.length === 1
+                  ? `${statusDialog.targets[0].name} — ${ENROLLMENT_TRANSITIONS[statusDialog.action].label}`
+                  : `${statusDialog.targets.length}명 ${ENROLLMENT_TRANSITIONS[statusDialog.action].label}`}
+              </h2>
+              <button type="button" onClick={() => !statusBusy && setStatusDialog(null)} className="modal-close">
+                <X size={20} />
+              </button>
+            </div>
+            <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <p className={`status-help ${statusDialog.action === 'delete' ? 'danger' : ''}`}>{ACTION_HELP[statusDialog.action]}</p>
+              {statusDialog.targets.length > 1 && (
+                <p className="status-names">{statusDialog.targets.map((t) => t.name).join(', ')}</p>
+              )}
+              {(statusDialog.action === 'leave' || statusDialog.action === 'withdraw') && (
+                <label className="status-field">
+                  메모 (선택)
+                  <input
+                    type="text"
+                    value={statusNote}
+                    maxLength={200}
+                    placeholder={statusDialog.action === 'leave' ? '예: 방학 동안 휴원, 1월 복귀 예정' : '예: 이사'}
+                    onChange={(e) => setStatusNote(e.target.value)}
+                  />
+                </label>
+              )}
+              {statusDialog.action === 'delete' && (
+                <label className="status-field">
+                  <span>확인을 위해 학생 이름 <strong>{statusDialog.targets[0].name}</strong> 을(를) 입력하세요</span>
+                  <input type="text" value={confirmName} onChange={(e) => setConfirmName(e.target.value)} autoFocus />
+                </label>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn-secondary" disabled={statusBusy} onClick={() => setStatusDialog(null)}>
+                  취소
+                </button>
+                <button
+                  type="button"
+                  className={`status-confirm ${statusDialog.action === 'withdraw' || statusDialog.action === 'delete' ? 'danger' : ''}`}
+                  disabled={statusBusy || (statusDialog.action === 'delete' && confirmName.trim() !== statusDialog.targets[0].name)}
+                  onClick={runStatusChange}
+                >
+                  {statusBusy && <Loader2 size={16} className="spin" />}
+                  {ENROLLMENT_TRANSITIONS[statusDialog.action].label}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1228,43 +1394,178 @@ export default function TutorStudentsPage() {
           box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
         }
 
-        .stats-row {
-          display: flex;
-          gap: 24px;
-          margin-bottom: 24px;
-        }
-
-        .stat-item {
+        /* 재원·휴원·퇴원 탭 (2026-12-01) */
+        .enroll-tabs {
           display: flex;
           align-items: center;
-          gap: 12px;
-          padding: 16px 24px;
-          background: rgba(24, 24, 27, 0.6);
+          gap: 4px;
+          margin-bottom: 20px;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .enroll-tab {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 10px 14px;
+          background: none;
+          border: none;
+          border-bottom: 2px solid transparent;
+          margin-bottom: -1px;
+          color: #a1a1aa;
+          font-size: 14px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+
+        .enroll-tab.on {
+          color: #ffffff;
+          border-bottom-color: #ffffff;
+        }
+
+        .enroll-count {
+          font-size: 12px;
+          font-weight: 500;
+          padding: 1px 8px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.08);
+          color: #d4d4d8;
+        }
+
+        .enroll-hint {
+          margin-left: auto;
+          font-size: 12px;
+          color: #71717a;
+        }
+
+        .bulk-bar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin: 16px 0 0;
+          padding: 10px 14px;
+          background: rgba(255, 255, 255, 0.04);
           border: 1px solid rgba(255, 255, 255, 0.1);
-          border-radius: 12px;
+          border-radius: 10px;
+          font-size: 13px;
+          color: #e4e4e7;
         }
 
-        .stat-item svg {
-          color: #a5b4fc;
+        .bulk-bar > span {
+          margin-right: 4px;
         }
 
-        .stat-item.active svg {
-          color: #34d399;
+        .bulk-btn,
+        .status-btn {
+          padding: 5px 10px;
+          background: transparent;
+          border: 1px solid #3f3f46;
+          border-radius: 6px;
+          color: #e4e4e7;
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+          white-space: nowrap;
         }
 
-        .stat-item.pending svg {
-          color: #fbbf24;
+        .bulk-btn:hover,
+        .status-btn:hover {
+          border-color: #71717a;
         }
 
-        .stat-value {
-          font-size: 24px;
-          font-weight: 700;
+        .bulk-btn.danger,
+        .status-btn.danger {
+          color: #f87171;
+          border-color: #7f1d1d;
+        }
+
+        .bulk-btn.ghost {
+          border-color: transparent;
+          color: #a1a1aa;
+        }
+
+        .select-all {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 12px;
+          color: #a1a1aa;
+          padding: 0 4px;
+        }
+
+        .row-check {
+          width: 16px;
+          height: 16px;
+          flex-shrink: 0;
+          accent-color: #ffffff;
+        }
+
+        .student-card.inactive {
+          opacity: 0.75;
+        }
+
+        .status-line {
+          margin-top: 6px;
+          font-size: 12px;
+          color: #a1a1aa;
+        }
+
+        .status-help {
+          margin: 0;
+          font-size: 13px;
+          line-height: 1.6;
+          color: #d4d4d8;
+        }
+
+        .status-help.danger {
+          color: #fca5a5;
+        }
+
+        .status-names {
+          margin: 0;
+          font-size: 12px;
+          color: #a1a1aa;
+        }
+
+        .status-field {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          font-size: 13px;
+          color: #d4d4d8;
+        }
+
+        .status-field input {
+          background: #18181b;
+          border: 1px solid #3f3f46;
+          border-radius: 8px;
+          padding: 8px 10px;
+          color: #ffffff;
+          font-size: 14px;
+        }
+
+        .status-confirm {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 10px 18px;
+          background: #ffffff;
+          color: #09090b;
+          font-size: 14px;
+          font-weight: 600;
+          border: none;
+          border-radius: 999px;
+          cursor: pointer;
+        }
+
+        .status-confirm.danger {
+          background: #dc2626;
           color: #ffffff;
         }
 
-        .stat-label {
-          font-size: 13px;
-          color: #a1a1aa;
+        .status-confirm:disabled {
+          opacity: 0.4;
+          cursor: not-allowed;
         }
 
         .filters {
@@ -1638,10 +1939,6 @@ export default function TutorStudentsPage() {
             flex-direction: column;
             align-items: flex-start;
             gap: 16px;
-          }
-
-          .stats-row {
-            flex-direction: column;
           }
 
           .student-card {

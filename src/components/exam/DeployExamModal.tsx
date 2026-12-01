@@ -68,7 +68,8 @@ export default function DeployExamModal({ isOpen, onClose, exam, onDeployed }: P
       .then((r) => r.json())
       .then((d) => {
         if (cancelled) return;
-        if (Array.isArray(d.students)) setStudents(d.students as StudentOption[]);
+        // 휴원생은 배정 대상에서 뺀다 (2026-12-01)
+        if (Array.isArray(d.students)) setStudents((d.students as Array<StudentOption & { enrollmentStatus?: string }>).filter((s) => s.enrollmentStatus !== 'on_leave'));
         if (Array.isArray(d.institutes)) setInstitutes(d.institutes as InstituteOption[]);
       })
       .catch(() => { if (!cancelled) setError('학생 목록을 불러오지 못했습니다.'); })
