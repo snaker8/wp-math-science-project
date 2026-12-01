@@ -11,7 +11,7 @@
 
 import { describe, it, expect } from 'vitest';
 import JSZip from 'jszip';
-import { generateHWPX, latexToHWPEquation, parseContent, sanitizeProblemContent, scanHwpxArtifacts, HWP_EQ_VOCAB, HWP_SYMBOL_MAP } from './hwpx-generator';
+import { generateHWPX, latexToHWPEquation, parseContent, sanitizeProblemContent, scanHwpxArtifacts, splitTopLevel, HWP_EQ_VOCAB, HWP_SYMBOL_MAP } from './hwpx-generator';
 import { hangulEquationToLatex } from '../workflow/hangul-equation';
 
 describe('latexToHWPEquation 골든 (실측 기대값)', () => {
@@ -723,5 +723,47 @@ describe('학생 풀이 QR 머리말', () => {
     const png = await generateQRPng('https://example.invalid/q/x');
     const buf = (await generateHWPX(probs, { title: 't', header: { ...header, headerStyle: 'classic' }, pageCounts: [1], skipImages: true, qrPng: png })) as Buffer;
     expect(await section0Of(buf)).not.toMatch(/binaryItemIDRef/);
+  });
+});
+
+// ★ 2026-12-01 코어 미적분1 한글 내보내기 경고 — 해설 증감표·상자 속 cases·줄 넘는 인라인 수식·중괄호 없는 \overline
+describe('코어 미적분1 한글 잔재 (2026-12-01)', () => {
+  const kinds = async (p: { content: string; solution?: string }) => {
+    let warns: Array<{ kind: string }> = [];
+    await generateHWPX([{ number: 1, content: p.content, choices: [], answer: '1', solution: p.solution }],
+      { title: 't', skipImages: true, showSolutions: !!p.solution, onWarnings: (w) => { warns = w; } });
+    return warns.map((w) => w.kind);
+  };
+
+  it('표 구분자는 바깥 것만 자른다 — $…$ · cases 안의 \\\\ · & 는 그대로', () => {
+    const cell = '(가) $f(x)= \\begin{cases}3-x^{2} & (0<x) \\\\ 2x-4 & (1<x)\\end{cases}$';
+    expect(splitTopLevel(`${cell} \\\\ (나) $a$`, '\\\\').map((s) => s.trim())).toEqual([cell, '(나) $a$']);
+    expect(splitTopLevel('a & $b & c$ & {d & e}', '&').map((s) => s.trim())).toEqual(['a', '$b & c$', '{d & e}']);
+  });
+
+  it('조건 상자 {|c|} 안의 cases 가 토막 나지 않는다', async () => {
+    const k = await kinds({ content: '함수 $f(x)$가 다음 조건을 만족시킨다.\n\\begin{tabular}{|c|}\\hline (가) $f(x)= \\begin{cases}3-x^{2} & (0 < x \\le 1) \\\\ 2x-4 & (1 < x \\le 2)\\end{cases}$ \\\\ \\hline\\end{tabular}' });
+    expect(k).not.toContain('dollar');
+    expect(k).not.toContain('latex-env');
+  });
+
+  it('해설 속 증감표(tabular)가 표로 나간다', async () => {
+    const k = await kinds({ content: '문제', solution: '증감표는 다음과 같다.\n\\begin{tabular}{|l|l|l|}\\hline $x$ & $\\cdots$ & $1$ \\\\ \\hline $f\'(x)$ & $+$ & $0$ \\\\ \\hline\\end{tabular}\n따라서 극댓값은 $3$' });
+    expect(k).not.toContain('tabular-bar');
+    expect(k).not.toContain('latex-env');
+  });
+
+  it('줄을 넘는 인라인 수식의 $ 가 새지 않는다', async () => {
+    const k = await kinds({ content: '문제', solution: '$\\lim_{x \\to \\infty}\\dfrac{f(x)}{g \\left(x\n\\right)}=1$이고 $f(x)$, $g \\left(x\n\\right)$가 이차함수이므로\n대입하면 $-f\'(0\n)=f\'(0\n)$' });
+    expect(k).not.toContain('dollar');
+  });
+
+  it('글자 바로 뒤 명령이 붙지 않는다 (4x\\sqrt{x})', () => {
+    expect(latexToHWPEquation('4x\\sqrt{x}')).not.toMatch(/xsqrt/);
+    expect(latexToHWPEquation('2\\times 3')).not.toMatch(/2times/);
+  });
+
+  it('중괄호 없는 \\overline AP 의 윗줄이 남는다', () => {
+    expect(latexToHWPEquation('{ \\overline AP}^2 = 5')).toMatch(/overline \{\s*AP\s*\}/);
   });
 });
