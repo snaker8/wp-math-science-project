@@ -177,7 +177,7 @@ export async function requireAuthScope(): Promise<
       return {
         ok: false,
         response: NextResponse.json(
-          { error: '보관 처리된 계정입니다. 관리자에게 문의하세요.', code: 'ACCOUNT_ARCHIVED' },
+          { error: '휴원·퇴원 또는 보관 처리된 계정입니다. 학원에 문의하세요.', code: 'ACCOUNT_ARCHIVED' },
           { status: 403 },
         ),
       };

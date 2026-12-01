@@ -93,7 +93,8 @@ export function WeakClinicPanel({
         const res = await fetch('/api/users/students', { cache: 'no-store' });
         const d = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
-        if (!cancelled) setStudents((d.students || []) as StudentOption[]);
+        // 휴원생은 출제 대상에서 뺀다 (2026-12-01)
+        if (!cancelled) setStudents(((d.students || []) as Array<StudentOption & { enrollmentStatus?: string }>).filter((s) => s.enrollmentStatus !== 'on_leave'));
       } catch (e) {
         if (!cancelled) setErr(e instanceof Error ? e.message : String(e));
       } finally {

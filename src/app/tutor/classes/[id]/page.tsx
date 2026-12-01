@@ -361,6 +361,7 @@ function AddExistingStudentModal({
         const d = await r.json();
         if (cancelled) return;
         const list = (Array.isArray(d.students) ? d.students : [])
+          .filter((s: { enrollmentStatus?: string }) => s.enrollmentStatus !== 'on_leave') // 휴원생 제외
           .map((s: { id: string; name?: string; grade?: string }) => ({
             id: s.id,
             name: s.name || '(이름 없음)',

@@ -25,6 +25,7 @@ import { requireAuthScope } from '@/lib/auth/guard';
 import { applyInstituteFilter } from '@/lib/security/institute-guard';
 import { resolveActiveInstitute } from '@/lib/security/active-institute';
 import { supabaseAdmin } from '@/lib/supabase/server';
+import { canManageEnrollment, normalizeEnrollmentStatus, type EnrollmentStatus } from '@/lib/students/enrollment-status';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +42,10 @@ interface StudentRow {
   instituteId: string | null;
   institute: string;
   source: 'user' | 'roster';
+  /** 재원 상태 (2026-12-01) — active·on_leave·withdrawn. 출제·배정 고르기에서는 active 만 쓴다 */
+  enrollmentStatus: EnrollmentStatus;
+  statusChangedAt: string | null;
+  statusNote: string | null;
 }
 
 // users.grade 는 integer (1~6=초, 7~9=중1~3, 10~12=고1~3) → 한국 학년 라벨로 변환
@@ -72,13 +77,20 @@ export async function GET(request: Request) {
   const canUseRequested = !!requested && (scope.isSuperAdmin || (scope.accessibleInstituteIds ?? []).includes(requested));
   const activeInstituteId = resolveActiveInstitute(scope);
   const pinnedInstitute: string | null = canUseRequested ? requested : (activeInstituteId || null);
+  // ?status=all — 학생관리 화면(재원·휴원·퇴원 탭)용. 퇴원생까지 준다. 기본은 예전처럼 퇴원 제외(재원+휴원).
+  const includeWithdrawn = new URL(request.url).searchParams.get('status') === 'all';
 
   // ── 1) users (실 학생) ──
   let query = sb
     .from('users')
     .select('*')
-    .eq('role', 'STUDENT')
-    .is('deleted_at', null); // soft delete 제외
+    .eq('role', 'STUDENT');
+  if (includeWithdrawn) {
+    // 퇴원생은 deleted_at 이 채워져 있다. 삭제(익명화)된 학생과 옛 보관(관리자 보관) 계정 중 학생이 아닌 것은 뺀다.
+    query = query.neq('enrollment_status', 'deleted');
+  } else {
+    query = query.is('deleted_at', null); // 퇴원·보관 제외
+  }
   if (pinnedInstitute) {
     query = query.eq('institute_id', pinnedInstitute); // 선택/활성 학원으로 좁힘
   } else {
@@ -130,6 +142,11 @@ export async function GET(request: Request) {
     instituteId: (u.institute_id as string | null) || null,
     institute: '', // 아래에서 institute 이름 일괄 매핑
     source: 'user',
+    enrollmentStatus: u.deleted_at && normalizeEnrollmentStatus(u.enrollment_status) === 'active'
+      ? 'withdrawn' // 상태 칸이 생기기 전 보관된 학생
+      : normalizeEnrollmentStatus(u.enrollment_status),
+    statusChangedAt: (u.status_changed_at as string | null) || (u.deleted_at as string | null) || null,
+    statusNote: (u.status_note as string | null) || null,
   }));
   const userIdSet = new Set(userStudents.map((s) => s.id));
 
@@ -139,7 +156,9 @@ export async function GET(request: Request) {
   {
     let rosterQuery = sb
       .from('roster_students')
-      .select('id, full_name, grade, class_label, promoted_user_id, institute_id, school');
+      .select('id, full_name, grade, class_label, promoted_user_id, institute_id, school, enrollment_status, status_changed_at, status_note')
+      .neq('enrollment_status', 'deleted');
+    if (!includeWithdrawn) rosterQuery = rosterQuery.neq('enrollment_status', 'withdrawn');
     if (pinnedInstitute) {
       rosterQuery = rosterQuery.eq('institute_id', pinnedInstitute);
     } else {
@@ -152,7 +171,8 @@ export async function GET(request: Request) {
       rosterStudents = (rosterData || [])
         .filter((r: Record<string, unknown>) => {
           const promoted = r.promoted_user_id as string | null;
-          return !promoted || !userIdSet.has(promoted);
+          // 정식 등록된(promote) 명단은 그 학생 계정과 같은 사람이다 — 계정이 퇴원·다른 트랙이어도 명단으로 다시 띄우지 않는다
+          return !promoted;
         })
         .map((r: Record<string, unknown>) => ({
           id: r.id as string,
@@ -165,6 +185,9 @@ export async function GET(request: Request) {
           instituteId: (r.institute_id as string | null) || null,
           institute: '',
           source: 'roster' as const,
+          enrollmentStatus: normalizeEnrollmentStatus(r.enrollment_status),
+          statusChangedAt: (r.status_changed_at as string | null) || null,
+          statusNote: (r.status_note as string | null) || null,
         }));
     }
   }
@@ -198,5 +221,13 @@ export async function GET(request: Request) {
     institutes = (mine || []) as Array<{ id: string; name: string }>;
   }
 
-  return NextResponse.json({ students, institutes });
+  // 학생관리 화면용 — 지금 사용자가 재원 상태를 바꿀 수 있는지 (원장급만, 2026-12-01)
+  let canManageStatus = false;
+  if (includeWithdrawn) {
+    const { data: me } = await sb.from('users').select('preferences').eq('id', scope.userId).maybeSingle();
+    const isAcademyAdmin = ((me?.preferences as Record<string, unknown> | null) ?? {}).isAcademyAdmin === true;
+    canManageStatus = canManageEnrollment({ isSuperAdmin: scope.isSuperAdmin, role: scope.role, isAcademyAdmin });
+  }
+
+  return NextResponse.json({ students, institutes, canManageStatus });
 }

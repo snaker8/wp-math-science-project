@@ -223,7 +223,9 @@ export async function DELETE(
   // public.users.deleted_at 박음 (soft delete)
   const { error: pubErr } = await supabaseAdmin
     .from('users')
-    .update({ deleted_at: new Date().toISOString() })
+    // 상태 칸도 퇴원으로 — 학생관리 「퇴원」 탭에 보이고 복원할 수 있게 (2026-12-01).
+    //   새 화면은 /api/students/[id]/status 를 쓴다. 이 DELETE 는 옛 호출 호환용.
+    .update({ deleted_at: new Date().toISOString(), enrollment_status: 'withdrawn', status_changed_at: new Date().toISOString() })
     .eq('id', studentId);
   if (pubErr) {
     return NextResponse.json({ error: pubErr.message }, { status: 500 });
