@@ -632,6 +632,10 @@ function latexToHWPEquation(latex: string): string {
   //   한글 수식의 공백 토큰은 ~(보통)·`(좁게). \qquad→~~ · \quad→~ (얇은 공백 \, \; \! 는 아래 기존 규칙)
   eq = eq.replace(/\\qquad(?![A-Za-z])/g, ' ~~ ').replace(/\\quad(?![A-Za-z])/g, ' ~ ');
 
+  // ★ 글자 바로 뒤 명령 `4x\sqrt{x}` 가 `4xsqrt {x}` 로 붙어 한글이 모르는 낱말이 됐다 (2026-12-01 코어 미적분1).
+  //   명령 앞에 공백 하나 — 한글 수식에서 공백은 보이지 않는다.
+  eq = eq.replace(/([A-Za-z0-9])\\([A-Za-z])/g, '$1 \\$2');
+
   // 수식 래퍼 제거
   eq = eq.replace(/^\\\(|\\\)$/g, '');
   eq = eq.replace(/^\\\[|\\\]$/g, '');
@@ -686,6 +690,9 @@ function latexToHWPEquation(latex: string): string {
   const accent = (cmds: string, hwp: string) => {
     eq = replaceBalanced(eq, cmds, 1, ([x]) => `${hwp} {${x}}`);
   };
+  // ★ 중괄호 없는 `\overline AP` (2026-12-01 코어 미적분1 해설 — 윗줄이 지워져 eq-dropped-command)
+  //   → 바로 뒤 대문자 1~3자를 인자로 본다. 웹 KaTeX 는 첫 글자만 긋지만 선분 표기 의도는 전체다.
+  eq = eq.replace(/\\overline\s+([A-Z]{1,3})(?![A-Za-z])/g, '\\overline{$1}');
   accent('overline', 'overline');
   accent('bar', 'bar');
   // ★ \overrightarrow 는 미매핑이라 잔여 명령 정리에서 화살표만 사라지고 `AB` 만 남았다
@@ -870,6 +877,25 @@ function parseTextMath(text: string, keepBreaks = false): ContentSegment[] {
     const rest = t.slice(tLast);
     if (rest.trim()) segs.push({ type: 'text', value: cleanTextLatex(rest) });
   };
+  // ★ 인라인 수식이 줄을 넘는 원문 (2026-12-01 코어 미적분1 해설 `$g \left(x⏎\right)$`·`$f'(0⏎)$`):
+  //   인라인은 줄 안에서만 짝을 찾아 `$` 가 글자로 샜다. `$` 가 홀수인 줄이 연달아 오면
+  //   줄까지 누적한 `$` 가 홀수면 그 줄바꿈은 수식 속 줄바꿈이다 → 다음 줄을 공백으로 잇는다
+  //   (최대 3줄. 짝이 끝내 안 맞으면 원래대로 둔다). `$$` 가 있는 줄은 건드리지 않는다.
+  {
+    const odd = (l: string) => ((l.replace(/\\\$/g, '').match(/\$/g) || []).length % 2) === 1;
+    const ls = text.split('\n');
+    const merged: string[] = [];
+    for (let i = 0; i < ls.length; i++) {
+      let cur = ls[i];
+      if (odd(cur) && !/\$\$/.test(cur)) {
+        let j = i; let joined = cur;
+        while (odd(joined) && j + 1 < ls.length && j - i < 3 && !/\$\$/.test(ls[j + 1])) joined += ' ' + ls[++j];
+        if (!odd(joined)) { cur = joined; i = j; }
+      }
+      merged.push(cur);
+    }
+    text = merged.join('\n');
+  }
   // 디스플레이 수식(\[ \], $$ $$)은 여러 줄 가능 → [\s\S]. 인라인($, \()은 줄 안.
   const mathPattern = /\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
   let last = 0;
@@ -1411,6 +1437,30 @@ const TABULAR_RE = /\\begin\{tabular\}\{[^}]*\}([\s\S]*?)\\end\{tabular\}/;
 
 type ContentPart = { type: 'text'; v: string } | { type: 'tabular'; rows: string[][] };
 
+/** sep 로 자르되 `$…$` 수식·`{…}`·`\begin…\end` 안의 sep 는 건너뛴다 (표 바깥 구분자만). */
+export function splitTopLevel(s: string, sep: string): string[] {
+  const out: string[] = [];
+  let depth = 0; let env = 0; let inMath = false; let start = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '\\') {
+      if (s.startsWith('\\begin{', i)) { env++; i += 6; continue; }
+      if (s.startsWith('\\end{', i)) { env = Math.max(0, env - 1); i += 4; continue; }
+      if (sep === '\\\\' && s[i + 1] === '\\' && !inMath && depth === 0 && env === 0) {
+        out.push(s.slice(start, i)); i += 1; start = i + 1; continue;
+      }
+      i += 1; // \$ \{ \& 등 이스케이프 한 글자 건너뜀
+      continue;
+    }
+    if (ch === '$') { inMath = !inMath; continue; }
+    if (ch === '{') { depth++; continue; }
+    if (ch === '}') { depth = Math.max(0, depth - 1); continue; }
+    if (sep === '&' && ch === '&' && !inMath && depth === 0 && env === 0) { out.push(s.slice(start, i)); start = i + 1; }
+  }
+  out.push(s.slice(start));
+  return out;
+}
+
 function splitTabularParts(content: string): ContentPart[] {
   const parts: ContentPart[] = [];
   let rest = content || '';
@@ -1418,12 +1468,13 @@ function splitTabularParts(content: string): ContentPart[] {
     const m = rest.match(TABULAR_RE);
     if (!m || m.index === undefined) break;
     if (m.index > 0) parts.push({ type: 'text', v: rest.slice(0, m.index) });
-    const rows = m[1]
-      .replace(/\\hline/g, '') // 표 괘선 명령 — 미제거 시 셀에 "\hline" 글자 노출 (2026-07-18 실증)
-      .split(/\\\\/)
+    // ★ 행·열 구분자는 표 맨 바깥 것만 (2026-12-01 코어 미적분1): 조건 상자 `{|c|}` 안에
+    //   `$f(x)=\begin{cases}… \\ …\end{cases}$` 가 있으면 cases 의 `\\`·`&` 까지 잘라
+    //   수식이 토막 나 `$`·`\begin{cases}` 가 글자로 샜다.
+    const rows = splitTopLevel(m[1].replace(/\\hline/g, ''), '\\\\') // 표 괘선 명령 — 미제거 시 셀에 "\hline" 글자 노출 (2026-07-18 실증)
       .map((r) => r.trim())
       .filter(Boolean)
-      .map((r) => r.split('&').map((c) => c.trim()));
+      .map((r) => splitTopLevel(r, '&').map((c) => c.trim()));
     if (rows.length > 0) parts.push({ type: 'tabular', rows });
     rest = rest.slice(m.index + m[0].length);
   }
@@ -1974,14 +2025,29 @@ function buildSection0(problems: HwpxProblem[], config: HwpxExamConfig, imageMap
       if (prob.solution) {
         if (solCount++ > 0) P.push(paragraph(''));
         // [도형]/[그림] 마커는 해설에도 잔존 (전수 감사 발견 — sanitize 는 본문 전용이었음)
-        const ss = parseContent(prob.solution.replace(/\[(?:도형|그림)\]/g, ' '), { keepBreaks: true });
-        // 해설도 디스플레이 수식은 가운데 자기 단락. 이미지는 기존대로 인라인.
-        P.push(...bodyParagraphs(ss, {
-          imageMap,
-          leadRun: textRun(`${prob.number}. `, CHAR.number),
-          inlineImages: true,
-          splitLines: true,
-        }));
+        // ★ 해설 속 \begin{tabular}(증감표 등)도 표로 (2026-12-01 코어 미적분1 — 해설지 증감표 53건이
+        //   `\begin{tabular}{|l|l|…}\hline` 원문으로 나갔다. 본문만 splitTabularParts 를 거쳤었다)
+        const solW = cols === 2 ? 22676 : 50000;
+        let lead = textRun(`${prob.number}. `, CHAR.number);
+        for (const part of splitTabularParts(prob.solution.replace(/\[(?:도형|그림)\]/g, ' '))) {
+          if (part.type === 'tabular') {
+            if (lead) { P.push(paragraph(lead, PARA.body)); lead = ''; }
+            const tbl = tabularTable(part.rows, solW, (cell) =>
+              bodyParagraphs(parseContent(cell), { imageMap, firstParaPr: PARA.eq }).join('') || paragraph('', PARA.eq));
+            P.push(paragraph(`<hp:run charPrIDRef="0">${tbl}</hp:run>`, PARA.body));
+            continue;
+          }
+          if (!part.v.trim()) continue;
+          const ss = parseContent(part.v, { keepBreaks: true });
+          // 해설도 디스플레이 수식은 가운데 자기 단락. 이미지는 기존대로 인라인.
+          P.push(...bodyParagraphs(ss, {
+            imageMap,
+            leadRun: lead,
+            inlineImages: true,
+            splitLines: true,
+          }));
+          lead = '';
+        }
       }
     }
   }
