@@ -1968,6 +1968,7 @@ function buildSection0(problems: HwpxProblem[], config: HwpxExamConfig, imageMap
   // 빠른정답 표 — PDF 인쇄(QuickAnswerView)와 동일 형식 (2026-07-18 사용자 요구):
   //   "빠 른 정 답" 가운데 제목 + [문항|정답|문항|정답] 4열 표(회색 헤더행, 수식 렌더,
   //   좌 절반=1..half / 우 절반=half+1..n). 나열형은 LaTeX 노출·가독성 문제.
+  let answerSwitchedToSingle = false; // 빠른정답에서 1단으로 바꿨으면 해설은 다시 2단
   if (config.showAnswerSheet !== false && problems.length > 0) {
     // ★ 2026-11-26 대표 「빠른 정답도 정렬하고 한 페이지에 깔끔하게」 — 새 쪽에서 시작, 한 줄에 5문항(번호|정답) 행 우선.
     //   답이 길면(식·문장) 3문항씩. 행 높이 고정 → 줄이 고르게. 100문항도 한 쪽에 들어간다.
@@ -1978,7 +1979,12 @@ function buildSection0(problems: HwpxProblem[], config: HwpxExamConfig, imageMap
     const NUM_W = Math.min(3200, Math.floor(PAIR_W * 0.3));
     const ANS_W = PAIR_W - NUM_W;
     const ROW_H = 2000;
-    P.push(`<hp:p id="${nextId()}" paraPrIDRef="${PARA.eq}" styleIDRef="${STYLE}" pageBreak="1" columnBreak="0" merged="0">${textRun('빠른 정답', CHAR.title)}${lineSeg(PARA.eq)}</hp:p>`);
+    // ★ 2026-12-05 대표 「빠른답 뒤에 짤려있다」 — ① 2단 흐름이면 표가 오른쪽 단에 끼어 오른쪽이 잘렸다 → 이 쪽부터 1단.
+    //   ② 인라인 표 하나(treatAsChar=1)는 쪽을 넘지 못해 한 쪽을 넘는 문항(부산여고 120문항 → 110번까지)이 잘렸다
+    //   → CHUNK_ROWS 줄씩 표를 나눠 단락마다 하나. 안 들어가는 표는 한글이 다음 쪽으로 넘긴다.
+    const answerToSingle = cols === 2 && !gridMode;
+    if (answerToSingle) answerSwitchedToSingle = true;
+    P.push(`<hp:p id="${nextId()}" paraPrIDRef="${PARA.eq}" styleIDRef="${STYLE}" pageBreak="1" columnBreak="0" merged="0">${answerToSingle ? `<hp:run charPrIDRef="0">${COLPR_SINGLE}</hp:run>` : ''}${textRun('빠른 정답', CHAR.title)}${lineSeg(PARA.eq)}</hp:p>`);
     P.push(paragraph(''));
     const tc = (inner: string, col: number, r: number, w: number, bf: number) =>
       `<hp:tc name="" header="0" hasMargin="1" protect="0" editable="0" dirty="0" borderFillIDRef="${bf}">`
@@ -1994,31 +2000,35 @@ function buildSection0(problems: HwpxProblem[], config: HwpxExamConfig, imageMap
       const segs = parseContent(String(p.answer)).filter((sg) => sg.type !== 'image');
       return segmentsToRuns(segs, CHAR.body, imageMap) || textRun('-', CHAR.body);
     };
-    const rowCnt = Math.ceil(problems.length / PER_ROW);
-    const trs: string[] = [];
-    for (let r = 0; r < rowCnt; r++) {
-      let row = '<hp:tr>';
-      for (let c = 0; c < PER_ROW; c++) {
-        const p = problems[r * PER_ROW + c];
-        row += tc(p ? textRun(String(p.number), CHAR.number) : textRun('', CHAR.body), c * 2, r, NUM_W, 25)
-          + tc(p ? ansRuns(p) : textRun('', CHAR.body), c * 2 + 1, r, ANS_W, 4);
+    const totalRows = Math.ceil(problems.length / PER_ROW);
+    const CHUNK_ROWS = 10; // 한 표 = 최대 10줄(30~50문항). 긴 답으로 줄이 2배가 돼도 한 쪽 안에 든다.
+    for (let r0 = 0; r0 < totalRows; r0 += CHUNK_ROWS) {
+      const rowCnt = Math.min(CHUNK_ROWS, totalRows - r0);
+      const trs: string[] = [];
+      for (let r = 0; r < rowCnt; r++) {
+        let row = '<hp:tr>';
+        for (let c = 0; c < PER_ROW; c++) {
+          const p = problems[(r0 + r) * PER_ROW + c];
+          row += tc(p ? textRun(String(p.number), CHAR.number) : textRun('', CHAR.body), c * 2, r, NUM_W, 25)
+            + tc(p ? ansRuns(p) : textRun('', CHAR.body), c * 2 + 1, r, ANS_W, 4);
+        }
+        trs.push(row + '</hp:tr>');
       }
-      trs.push(row + '</hp:tr>');
+      const ansTbl = `<hp:tbl id="${nextId()}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="0" rowCnt="${rowCnt}" colCnt="${PER_ROW * 2}" cellSpacing="0" borderFillIDRef="4" noAdjust="0">`
+        + `<hp:sz width="${PAIR_W * PER_ROW}" widthRelTo="ABSOLUTE" height="${rowCnt * ROW_H}" heightRelTo="ABSOLUTE" protect="0"/>`
+        + `<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="PARA" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>`
+        + `<hp:outMargin left="0" right="0" top="0" bottom="0"/>`
+        + `<hp:inMargin left="0" right="0" top="0" bottom="0"/>`
+        + trs.join('')
+        + `</hp:tbl>`;
+      P.push(paragraph(`<hp:run charPrIDRef="0">${ansTbl}</hp:run>`, PARA.body));
     }
-    const ansTbl = `<hp:tbl id="${nextId()}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="0" rowCnt="${rowCnt}" colCnt="${PER_ROW * 2}" cellSpacing="0" borderFillIDRef="4" noAdjust="0">`
-      + `<hp:sz width="${PAIR_W * PER_ROW}" widthRelTo="ABSOLUTE" height="${rowCnt * ROW_H}" heightRelTo="ABSOLUTE" protect="0"/>`
-      + `<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="PARA" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>`
-      + `<hp:outMargin left="0" right="0" top="200" bottom="200"/>`
-      + `<hp:inMargin left="0" right="0" top="0" bottom="0"/>`
-      + trs.join('')
-      + `</hp:tbl>`;
-    P.push(paragraph(`<hp:run charPrIDRef="0">${ansTbl}</hp:run>`, PARA.body));
   }
 
   // 해설
   if (config.showSolutions) {
     // ★ 2026-11-26 대표 「해설 좀 띄워 쓰던지 가독성 있게」 — 새 쪽에서 시작 + 문항 사이 빈 줄
-    P.push(`<hp:p id="${nextId()}" paraPrIDRef="${PARA.eq}" styleIDRef="${STYLE}" pageBreak="1" columnBreak="0" merged="0">${textRun('해설', CHAR.title)}${lineSeg(PARA.eq)}</hp:p>`);
+    P.push(`<hp:p id="${nextId()}" paraPrIDRef="${PARA.eq}" styleIDRef="${STYLE}" pageBreak="1" columnBreak="0" merged="0">${answerSwitchedToSingle ? `<hp:run charPrIDRef="0">${COLPR_CTRL}</hp:run>` : ''}${textRun('해설', CHAR.title)}${lineSeg(PARA.eq)}</hp:p>`);
     P.push(paragraph(''));
     let solCount = 0;
     for (const prob of problems) {
