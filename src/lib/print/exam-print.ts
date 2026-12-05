@@ -76,7 +76,8 @@ export function executeExamPrint(printSections: PrintSections, title?: string): 
       document.querySelector('.print-section-answer') || document.querySelector('.quick-answer-print');
     if (answerSection) {
       const clone = answerSection.cloneNode(true) as HTMLElement;
-      clone.classList.add('exam-page');
+      // ★ quick-answer-sheet — 한 장 고정을 풀어 문항이 많아도 다음 장으로 이어진다 (ExamPaperView 인쇄 CSS)
+      clone.classList.add('exam-page', 'quick-answer-sheet');
       printRoot.appendChild(clone);
     }
   }
