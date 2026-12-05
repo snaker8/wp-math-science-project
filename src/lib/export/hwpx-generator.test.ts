@@ -580,6 +580,17 @@ describe('generateHWPX 통합 (section0.xml 구조)', () => {
     expect(tail).toMatch(/<hp:tbl[^>]*rowCnt="3" colCnt="10"/);
   });
 
+  it('빠른정답 — 한 쪽을 넘는 문항 수는 표를 10줄씩 나눠 다음 쪽으로 이어진다 (120문항 110번에서 잘린 사고)', async () => {
+    const problems = Array.from({ length: 120 }, (_, i) => ({ ...prob(i + 1, '풀어라.'), answer: '③' }) as never);
+    const xml = await section0Of((await generateHWPX(problems, { title: 't', showNameField: false, showAnswerSheet: true })) as Buffer);
+    const tail = xml.slice(xml.indexOf('빠른 정답'));
+    const rows = [...tail.matchAll(/<hp:tbl[^>]*rowCnt="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(rows).toEqual([10, 10, 4]); // 24줄 = 10+10+4
+    expect(tail).toContain('>120<');
+    // 2단 흐름이면 빠른정답 쪽은 1단으로 바꾼다 (오른쪽 단에 끼어 잘리지 않게)
+    expect(xml.slice(xml.lastIndexOf('<hp:p ', xml.indexOf('빠른 정답')), xml.indexOf('빠른 정답'))).toContain('colCount="1"');
+  });
+
   it('난이도 꼬리표(∙∙∙∘어려움5)는 본문·보기에서 지운다', async () => {
     const buf = (await generateHWPX(
       [{ ...prob(1, '옳은 것은?\n∙∙∙∘어려움5'), choices: ['ㄱ', 'ㄴ', 'ㄷ', 'ㄱ, ㄴ', 'ㄱ, ㄴ, ㄷ\n∙∙∘∘보통4'] } as never],
