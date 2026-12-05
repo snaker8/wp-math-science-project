@@ -710,7 +710,9 @@ export function ExamPaperView({
       const answerEl = document.querySelector('.quick-answer-print');
       if (answerEl) {
         const clone = answerEl.cloneNode(true) as HTMLElement;
-        clone.classList.add('exam-page');
+        // ★ quick-answer-sheet — A4 한 장 고정(297mm·overflow hidden)을 풀어 다음 장으로 이어지게 (2026-12-05 대표
+        //   「빠른답 다 뒤에 짤려있다」: 76문항 학장중이 한 장 넘으면 뒤가 잘렸다). 아래 인쇄 CSS 참고.
+        clone.classList.add('exam-page', 'quick-answer-sheet');
         clone.style.cssText = 'background:white; padding:15mm; box-sizing:border-box;';
         printRoot.appendChild(clone);
       }
@@ -1709,6 +1711,21 @@ export function ExamPaperView({
             page-break-inside: auto;
             padding: 15mm 15mm 20mm 15mm !important;
           }
+          /* ★ 빠른 정답 — 한 장 고정이면 넘친 문항이 잘린다. 해설지처럼 이어 찍고, 칸은 쪽 사이에서 쪼개지 않는다.
+             이어지는 쪽에도 위아래 여백이 생기게 box-decoration-break: clone. */
+          #exam-print-root .exam-page.quick-answer-sheet {
+            height: auto !important;
+            min-height: auto !important;
+            max-height: none !important;
+            overflow: visible !important;
+            page-break-after: auto;
+            page-break-inside: auto;
+            padding: 15mm !important;
+            -webkit-box-decoration-break: clone;
+            box-decoration-break: clone;
+          }
+          #exam-print-root .quick-answer-sheet .grid { overflow: visible !important; }
+          #exam-print-root .quick-answer-sheet .break-inside-avoid { break-inside: avoid; page-break-inside: avoid; }
           #exam-print-root .exam-page.solution-page .break-inside-avoid {
             break-inside: avoid;
             page-break-inside: avoid;
