@@ -29,7 +29,7 @@ const mockProblems = [
 ];
 
 export default function ClinicCreationPage() {
-  const goBack = useSmartBack('/dashboard/prescription');
+  const goBack = useSmartBack('/dashboard/class');
   const [selectedProblems, setSelectedProblems] = useState<number[]>([]);
 
   const toggleProblem = (id: number) => {

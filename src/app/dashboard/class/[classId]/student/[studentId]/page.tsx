@@ -12,6 +12,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, Copy, Link2, Loader2, MessageSquare, Phone, Plus, Trash2, Users, ExternalLink } from 'lucide-react';
+import StudentAnalysisPanel from '@/components/class/StudentAnalysisPanel';
 import type { HistoryItem, LogKind } from '@/app/api/classes/[classId]/students/[studentId]/history/route';
 import type { Counselling } from '@/app/api/classes/[classId]/students/[studentId]/counsellings/route';
 
@@ -100,9 +101,6 @@ function StudentScreenInner() {
           <Link href={`/dashboard/class/${classId}?tab=mastery&student=${student.id}`} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1 text-content-secondary hover:border-white/20 hover:text-content-primary">
             유형분석 판 <ExternalLink className="h-3 w-3" />
           </Link>
-          <Link href={`/dashboard/prescription?student=${student.id}`} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1 text-content-secondary hover:border-white/20 hover:text-content-primary">
-            처방 <ExternalLink className="h-3 w-3" />
-          </Link>
           {/* 단계 9 IA 정리 — 메뉴에서 걷은 옛 입구는 학생 화면에서 링크로 간다 */}
           <Link href={`/dashboard/prescription/report?studentId=${student.id}`} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1 text-content-secondary hover:border-white/20 hover:text-content-primary" title="진단 세트(A/B/C) 종합 리포트">
             진단 종합 <ExternalLink className="h-3 w-3" />
@@ -120,6 +118,9 @@ function StudentScreenInner() {
         <Stat label="학습 기록" value={String(summary.sessions)} sub="채점된 학습" />
         <Stat label="최근 학습" value={dateLabel(summary.lastAt)} sub="" />
       </div>
+
+      {/* 학습 분석 — 범위별 유형 숙달 · 채울 것 (PLAN_STUDENT_ANALYSIS) */}
+      <StudentAnalysisPanel classId={classId} studentId={studentId} />
 
       {/* 학습 이력 */}
       <section className="mb-6 overflow-hidden rounded-xl border border-white/10">

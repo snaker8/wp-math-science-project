@@ -127,6 +127,50 @@ export const LEVEL_LABEL: Record<CellLevel, string> = {
   severe: '심각',
 };
 
+/**
+ * ★ 숙달 판정 (2026-12-06~) — 매쓰홀릭 유형분석 실측 규칙 (docs/benchmark/matholic/08 §15).
+ *   유형마다 **최근 5문항** 가중합: 최신부터 6·6·4·2·1, 맞으면 +, 틀리면 −.
+ *   ≥16 마스터 · 10~15 잘함 · −4~9 불안정 · −12~−5 약점 · ≤−13 심각. 1문항만 맞힘 → 판정 보류.
+ *   누적 정답률(judgeCell)과 달리 예전 오답은 5문항 지나면 빠진다. 반 숙달 판·단원 대시보드·
+ *   유형 이력·학생 분석이 모두 이걸 쓴다 — 화면마다 다르게 보이면 버그다.
+ *   judgeCell 은 정답률만 있는 곳(추정 mastery-infer)에만 남긴다.
+ */
+export const RECENT_WEIGHTS = [6, 6, 4, 2, 1] as const;
+
+/** oks = 오래된 → 최신 */
+export function recentScore(oks: boolean[]): number {
+  const last = oks.slice(-RECENT_WEIGHTS.length);
+  let sc = 0;
+  for (let i = 0; i < last.length; i += 1) {
+    const age = last.length - 1 - i;
+    sc += last[i] ? RECENT_WEIGHTS[age] : -RECENT_WEIGHTS[age];
+  }
+  return sc;
+}
+
+export function levelOfRecent(oks: boolean[]): CellLevel {
+  if (oks.length === 0) return 'none';
+  if (oks.length === 1 && oks[0]) return 'thin';
+  const sc = recentScore(oks);
+  if (sc >= 16) return 'master';
+  if (sc >= 10) return 'good';
+  if (sc >= -4) return 'shaky';
+  if (sc >= -12) return 'weak';
+  return 'severe';
+}
+
+/** 채점 순서열로 판정 — 단계는 최근 5문항, pct 는 전체 정답률(표시용) */
+export function judgeSeq(oks: boolean[]): CellJudgement {
+  if (oks.length === 0) return { level: 'none', pct: null };
+  const correct = oks.filter(Boolean).length;
+  return { level: levelOfRecent(oks), pct: Math.round((correct * 100) / oks.length) };
+}
+
+/** {at, ok} 묶음 → 시각순 ok 배열 */
+export function oksByTime(rows: Array<{ at: string; ok: boolean }>): boolean[] {
+  return [...rows].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map((r) => r.ok);
+}
+
 /** 과제로 메꿀 만한 칸 — 색이 붙은 것 중 80 미만 */
 export function isWeakLevel(level: CellLevel): boolean {
   return level === 'shaky' || level === 'weak' || level === 'severe';

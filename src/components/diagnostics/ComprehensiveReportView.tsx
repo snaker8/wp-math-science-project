@@ -191,9 +191,6 @@ export function ComprehensiveReportView({ report, actionSlot, showStaffActions =
             <Link href="/tutor/clinic" className="inline-flex items-center gap-1 text-xs font-bold text-indigo-200 border border-indigo-500/40 bg-indigo-500/10 px-3 py-1.5 rounded-lg hover:bg-indigo-500/20">
               클리닉 학습지 생성 <ChevronRight className="h-3.5 w-3.5" />
             </Link>
-            <Link href={`/dashboard/prescription?studentId=${student.id}`} className="inline-flex items-center gap-1 text-xs font-bold text-zinc-300 border border-zinc-700 px-3 py-1.5 rounded-lg hover:bg-zinc-800">
-              정밀 진단 보기 <ChevronRight className="h-3.5 w-3.5" />
-            </Link>
           </div>
         )}
       </Panel>

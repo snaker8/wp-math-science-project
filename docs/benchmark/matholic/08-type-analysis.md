@@ -409,3 +409,33 @@ URL: `teacher.matholic.com/course/{courseId}/ug-score`
 | §9 유형이력 9주 차트 | ✕ 단계 6 | **스냅샷 테이블 불필요** — API 가 문항별 graded_at 을 주므로 누적으로 그린다 |
 
 실측으로 잡은 함정 두 개(판정 보류 · 밴드 경계)는 PLAN 단계 5 에.
+
+---
+
+## 15. 숙달 판정 규칙 — 서버 응답 실측 (2026-12-06)
+
+출처: 프리미엄(umgungsmt) 「탄탄대로」(공통수학1) 반 → 유형분석, 학생 10명.
+API: `POST jellyg.matholic.com/api/learningScore/v2/chapter/{과목 chapterId}`
+본문 `unitGroupLevels=-1,1,2,3&nonPassFilters=UNITGROUP_STATEMENT&studentId=…&courseId=…`
+
+### 응답 구조
+- 소단원(chapter) 33개 × `scores[level]` — level `-1·1·2·3` = 개념·기본·실력·심화. 칸 하나 = 소단원 × 난이도.
+- 칸 안에 **유형그룹(unitGroup)** 1~22개 (과목 전체 783개). 유형그룹마다:
+  `state`(STAR·GREEN·YELLOW·RED·SKULL·GRAY·QUESTION) · `predict`(AI 예측 여부) · `recentScores`(최근 5개: `unitId`=문제, `permId`=유형그룹, `learningId`, `date`, `right`) · `weightScore`(1 또는 3 — 중요도로 보임, 미확인) · `tags`(행동영역 COMPUTATION 등 · 유형 소그룹 이름).
+- **다른 교재 문제가 같은 유형으로 묶이는 방법**: 문제(`unitId`)마다 유형그룹(`permId`)이 미리 붙어 있다. 어느 교재·학습지에서 풀었든 같은 유형그룹의 최근 5개에 쌓인다. 우리로 치면 `classifications.type_code`.
+
+### 판정 = 최근 5개 가중합 (60개 패턴 · 2,994칸 전부 일치)
+최신부터 가중치 **6 · 6 · 4 · 2 · 1**, 맞으면 +, 틀리면 −.
+
+| 상태 | 점수 | 예 |
+|---|---|---|
+| ⭐ STAR 마스터 | ≥ 16 | OOO(16) · XOOOO(17) |
+| 🟩 GREEN 잘함 | 10 ~ 15 | OO(12) · XXOOO(13) · OXOO(10) |
+| 🟨 YELLOW 불안정 | −4 ~ 9 | OOOXO(7) · XOO(8) · OOOOX(7) |
+| 🟥 RED 약점 | −12 ~ −5 | X(−6) · XX(−12) · OXXXO(−5) |
+| 💀 SKULL 심각 | ≤ −13 | XXX(−16) · OOXXX(−13) |
+
+- 패턴은 오래된 → 최신. 가중치 비율(6:6:4:2:1)은 실측에 맞춘 값이다 — 매쓰홀릭 내부 상수와 배율이 다를 수 있다(경계 순서는 같음).
+- **1문제만 맞힘(O)은 판정 안 함** → GRAY(+AI 예측). 1문제 틀림(X)은 바로 RED.
+- 기록 없음: AI 예측이 있으면 GREEN·YELLOW·GRAY **원형**(`predict:true`), 없으면 QUESTION(판정 불가).
+- 기간 필터·누적 정답률이 아니다. **최근 5문제만** 본다 — 예전 오답은 5문제 지나면 사라진다.

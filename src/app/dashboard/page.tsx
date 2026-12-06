@@ -587,7 +587,7 @@ export default function DashboardPage() {
               { label: '시험지 자산화', icon: Upload, href: '/dashboard/cloud' },
               { label: '시험지 마법사', icon: Wand2, href: '/dashboard/create' },
               { label: '학생 상담', icon: MessageCircle, href: '/tutor/classes' },
-              { label: '오답 노트', icon: BookX, href: '/dashboard/prescription' },
+              { label: '학생 분석', icon: BookX, href: '/dashboard/class' },
             ].map((action, i) => {
               const Icon = action.icon;
               return (

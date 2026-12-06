@@ -7,10 +7,10 @@
 //
 // 우리는 스냅샷 테이블 없이 그린다 — 숙달 API 가 문항별 채점 시각(at)을 주므로,
 // 각 주의 일요일 24:00(KST) 까지 누적한 문항으로 판을 다시 판정하면 그 주의 값이 된다.
-// (판정 규칙은 mastery-bands.judgeCell 과 동일 — 숙달 탭과 숫자가 어긋나지 않게)
+// (판정 규칙은 mastery-bands.judgeSeq(최근 5문항) 와 동일 — 숙달 탭과 숫자가 어긋나지 않게)
 // ============================================================================
 
-import { judgeCell, type CellLevel } from './mastery-bands';
+import { judgeSeq, type CellLevel } from './mastery-bands';
 import { weekStartKST } from './learning-goals';
 
 export interface TrendItem {
@@ -62,7 +62,7 @@ export function weeklyTrend(items: TrendItem[], typeCodes: string[], asOf: Date 
     .filter((it) => Number.isFinite(it.t))
     .sort((a, b) => a.t - b.t);
 
-  const acc = new Map<string, { n: number; correct: number }>();
+  const acc = new Map<string, boolean[]>();
   let idx = 0;
   const out: TrendPoint[] = [];
 
@@ -72,8 +72,8 @@ export function weeklyTrend(items: TrendItem[], typeCodes: string[], asOf: Date 
     let graded = 0; let correct = 0;
     while (idx < sorted.length && sorted[idx].t < end) {
       const it = sorted[idx];
-      const c = acc.get(it.code) ?? { n: 0, correct: 0 };
-      c.n += 1; if (it.ok) c.correct += 1;
+      const c = acc.get(it.code) ?? [];
+      c.push(it.ok);   // sorted 가 시각순이라 그대로 쌓으면 오래된 → 최신
       acc.set(it.code, c);
       if (it.t >= start) { graded += 1; if (it.ok) correct += 1; }
       idx += 1;
@@ -81,12 +81,12 @@ export function weeklyTrend(items: TrendItem[], typeCodes: string[], asOf: Date 
     const counts: Record<CellLevel, number> = { master: 0, good: 0, shaky: 0, weak: 0, severe: 0, thin: 0, none: 0 };
     for (const code of universe) {
       const c = acc.get(code);
-      counts[judgeCell(c?.n ?? 0, c?.correct ?? 0).level] += 1;
+      counts[judgeSeq(c ?? []).level] += 1;
     }
     // 판 밖 코드(트리 갱신 전 분류)로 채점된 것도 판정엔 넣는다 — 미학습 수는 판 기준이라 안 건드린다
     for (const [code, c] of acc) {
       if (universe.has(code)) continue;
-      const lv = judgeCell(c.n, c.correct).level;
+      const lv = judgeSeq(c).level;
       if (lv !== 'none') counts[lv] += 1;
     }
     out.push({
