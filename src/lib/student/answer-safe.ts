@@ -5,27 +5,30 @@
 //   내려보내고 있었다(개발자 도구로 정답이 보임). 제출 전엔 이 모양만 보낸다.
 // ============================================================================
 
-export type InputMode = 'objective' | 'numeric' | 'manual';
+import { partCount, isPlaceholderAnswer } from '@/lib/grading/math-answer';
+
+export type InputMode = 'objective' | 'numeric' | 'math' | 'manual';
 
 /** 답 입력 방식 — 서버 compareAnswer 와 같은 룰 (정답 문자열을 보고 정하므로 서버에서만 계산) */
-export function decideInputMode(answerJson: Record<string, unknown> | null | undefined): { mode: InputMode; choiceCount: number } {
-  if (!answerJson) return { mode: 'manual', choiceCount: 0 };
+export function decideInputMode(answerJson: Record<string, unknown> | null | undefined): { mode: InputMode; choiceCount: number; partCount: number } {
+  if (!answerJson) return { mode: 'manual', choiceCount: 0, partCount: 1 };
   const choices = Array.isArray(answerJson.choices) ? (answerJson.choices as unknown[]) : [];
   const declaredType = (answerJson.type as string) || '';
   const correctRaw = String(answerJson.finalAnswer ?? answerJson.correct_answer ?? '').trim();
   if (declaredType === 'multiple_choice' || choices.length > 0 || /^[①②③④⑤]$/.test(correctRaw) || /^[1-5]$/.test(correctRaw)) {
-    return { mode: 'objective', choiceCount: choices.length > 5 ? choices.length : 5 };
+    return { mode: 'objective', choiceCount: choices.length > 5 ? choices.length : 5, partCount: 1 };
   }
-  const c = correctRaw.replace(/\s/g, '');
-  if (/^-?\d+(\.\d+)?$/.test(c) || /^-?\d+\/-?\d+$/.test(c)) return { mode: 'numeric', choiceCount: 0 };
-  return { mode: 'manual', choiceCount: 0 };
+  // ★ 2026-12-06 객관식이 아니면 전부 수식 입력(분수·루트·π·부등호…) + 자동 채점.
+  //   정답 칸이 비어 있는(해설참조 등) 문항만 글 입력으로 남는다.
+  if (isPlaceholderAnswer(correctRaw)) return { mode: 'manual', choiceCount: 0, partCount: 1 };
+  return { mode: 'math', choiceCount: 0, partCount: partCount(correctRaw) };
 }
 
 /** 정답·풀이 관련 키를 뺀 answer_json + input_mode */
 export function studentSafeAnswerJson(answerJson: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
   if (!answerJson) return null;
-  const { mode, choiceCount } = decideInputMode(answerJson);
-  const safe: Record<string, unknown> = { input_mode: mode, choice_count: choiceCount };
+  const { mode, choiceCount, partCount: parts } = decideInputMode(answerJson);
+  const safe: Record<string, unknown> = { input_mode: mode, choice_count: choiceCount, part_count: parts };
   for (const k of ['type', 'choices', 'choiceLayout', 'choiceHeaders', 'choiceImages']) {
     if (answerJson[k] !== undefined) safe[k] = answerJson[k];
   }

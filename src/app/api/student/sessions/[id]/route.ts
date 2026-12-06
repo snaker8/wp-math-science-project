@@ -35,7 +35,8 @@ export interface StudentPaperItem {
     figureSource?: string;
     subQuestions?: Array<{ number: string; points: number | null }>;
   };
-  input_mode: 'objective' | 'numeric' | 'manual';
+  input_mode: 'objective' | 'numeric' | 'math' | 'manual';
+  part_count: number;
   choice_count: number;
   result: null | {
     is_correct: boolean;
@@ -93,7 +94,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     } catch {
       continue;
     }
-    const { mode, choiceCount } = decideInputMode(answerJson);
+    const { mode, choiceCount, partCount } = decideInputMode(answerJson);
     const subQ = Array.isArray(answerJson?.subQuestions)
       ? (answerJson!.subQuestions as Array<Record<string, unknown>>).map((q) => ({ number: String(q.number ?? ''), points: (q.points as number | null) ?? null }))
       : undefined;
@@ -134,6 +135,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       },
       input_mode: mode,
       choice_count: choiceCount,
+      part_count: partCount,
       result,
     });
   }

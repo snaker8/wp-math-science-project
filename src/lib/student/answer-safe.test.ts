@@ -17,7 +17,7 @@ describe('studentSafeAnswerJson — 제출 전 학생에게 정답이 새지 않
 
   it('숫자 단답: 입력 방식만 남는다', () => {
     const safe = studentSafeAnswerJson({ type: 'short_answer', finalAnswer: '30' })!;
-    expect(safe.input_mode).toBe('numeric');
+    expect(safe.input_mode).toBe('math');
     expect(JSON.stringify(safe)).not.toContain('30');
   });
 
@@ -25,7 +25,7 @@ describe('studentSafeAnswerJson — 제출 전 학생에게 정답이 새지 않
     const safe = studentSafeAnswerJson({
       type: 'short_answer', finalAnswer: 'x=2', subQuestions: [{ number: '1', answer: 'x=2', points: 3 }],
     })!;
-    expect(safe.input_mode).toBe('manual');
+    expect(safe.input_mode).toBe('math');
     expect(safe.subQuestions).toEqual([{ number: '1', points: 3 }]);
     expect(JSON.stringify(safe)).not.toContain('x=2');
   });
@@ -36,14 +36,20 @@ describe('studentSafeAnswerJson — 제출 전 학생에게 정답이 새지 않
 });
 
 describe('decideInputMode', () => {
-  it('분수 정답은 숫자 입력', () => {
-    expect(decideInputMode({ finalAnswer: '3/4' }).mode).toBe('numeric');
+  it('분수 정답은 수식 입력', () => {
+    expect(decideInputMode({ finalAnswer: '3/4' }).mode).toBe('math');
   });
   it('보기가 7개면 7칸', () => {
     expect(decideInputMode({ choices: ['1', '2', '3', '4', '5', '6', '7'] }).choiceCount).toBe(7);
   });
-  it('수식 정답은 서술(선생님 확인)', () => {
-    expect(decideInputMode({ finalAnswer: '$\\sqrt{2}$' }).mode).toBe('manual');
+  it('수식 정답도 수식 입력 (자동 채점)', () => {
+    expect(decideInputMode({ finalAnswer: '$\\sqrt{2}$' }).mode).toBe('math');
+  });
+  it('소문항 (1)(2) 는 칸 2개', () => {
+    expect(decideInputMode({ finalAnswer: '(1)$8$(2)$8\\pi$' }).partCount).toBe(2);
+  });
+  it('해설참조는 글 입력', () => {
+    expect(decideInputMode({ finalAnswer: '해설참조' }).mode).toBe('manual');
   });
 });
 
