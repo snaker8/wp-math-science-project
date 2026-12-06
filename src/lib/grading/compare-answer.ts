@@ -4,15 +4,17 @@
 // 자동 채점 범위:
 //   - objective: 객관식 ① ~ ⑤  (normalizeObjectiveAnswer 재활용)
 //   - numeric  : 숫자 단답 (정수 / 분수 a/b / 소수)
-//   - manual   : 서답형 / 식 / 문장 — 자동 채점 보류 (isCorrect=null)
+//   - math     : 분수·루트·π·여러 개·등식·부등식 — 값으로 비교 (math-answer.ts)
+//   - manual   : 정답 칸이 「해설참조」 등으로 비어 있을 때만 보류 (isCorrect=null)
 //
 // 박힘 사고 방지: 객관식 모호값("0","5번")은 normalize에서 빈값으로 강등 →
 // 빈값 vs 정상값은 isCorrect=null 로 처리 (잘못된 false 박힘 차단).
 // ============================================================================
 
 import { normalizeObjectiveAnswer } from '@/lib/validation/objective-answer';
+import { mathAnswersEqual, isPlaceholderAnswer, cleanCorrectAnswer } from '@/lib/grading/math-answer';
 
-export type GradeMode = 'objective' | 'numeric' | 'manual';
+export type GradeMode = 'objective' | 'numeric' | 'math' | 'manual';
 
 export interface GradeOutcome {
   /** true=정답, false=오답, null=자동채점 보류(서답형/모호값) */
@@ -136,30 +138,20 @@ export function compareAnswer(
     return { isCorrect, mode: 'objective', normalizedStudent: a, normalizedCorrect: b };
   }
 
-  // 숫자 단답
-  if (isNumericLike(correctRaw)) {
-    if (!student) {
-      return { isCorrect: null, mode: 'numeric', normalizedStudent: '', normalizedCorrect: normalizeNumericAnswer(correctRaw) };
-    }
-    if (!isNumericLike(student)) {
-      // 학생이 식·문장으로 답 → 자동채점 보류 (강사 확인 필요)
-      return {
-        isCorrect: null,
-        mode: 'numeric',
-        normalizedStudent: student,
-        normalizedCorrect: normalizeNumericAnswer(correctRaw),
-      };
-    }
-    const a = normalizeNumericAnswer(student);
-    const b = normalizeNumericAnswer(correctRaw);
-    return { isCorrect: a === b, mode: 'numeric', normalizedStudent: a, normalizedCorrect: b };
+  // ★ 2026-12-06 대표 「선생님 확인으로 넘어가면 안 된다」 — 객관식이 아니면 전부 수식 채점.
+  //   분수·루트·π·여러 개·등식·부등식·소문항을 값으로 비교한다 (math-answer.ts).
+  //   보류(null)는 정답 칸이 「해설참조」처럼 비어 있는 데이터 문제일 때만.
+  if (isPlaceholderAnswer(correctRaw)) {
+    return { isCorrect: null, mode: 'manual', normalizedStudent: student, normalizedCorrect: correctRaw };
   }
-
-  // 서답형 — 자동채점 보류
+  const correct = cleanCorrectAnswer(correctRaw);
+  if (!student) {
+    return { isCorrect: null, mode: 'math', normalizedStudent: '', normalizedCorrect: correct };
+  }
   return {
-    isCorrect: null,
-    mode: 'manual',
-    normalizedStudent: student,
-    normalizedCorrect: correctRaw,
+    isCorrect: mathAnswersEqual(student, correct),
+    mode: isNumericLike(correct) ? 'numeric' : 'math',
+    normalizedStudent: isNumericLike(student) ? normalizeNumericAnswer(student) : student,
+    normalizedCorrect: isNumericLike(correct) ? normalizeNumericAnswer(correct) : correct,
   };
 }

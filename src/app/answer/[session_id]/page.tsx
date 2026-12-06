@@ -15,6 +15,7 @@ import {
   Loader2, AlertCircle, CheckCircle2, Send, ChevronLeft, HelpCircle,
 } from 'lucide-react';
 import { MixedContentRenderer } from '@/components/shared/MixedContentRenderer';
+import { MathAnswerInput } from '@/components/student/MathAnswerInput';
 
 // ============================================================================
 // Types
@@ -41,9 +42,11 @@ interface AnswerItem {
 
 interface ItemMode {
   /** UI 모드 — answer_json 으로부터 결정 */
-  kind: 'objective' | 'numeric' | 'manual';
+  kind: 'objective' | 'numeric' | 'math' | 'manual';
   /** 객관식 선택지 수 (보통 5) */
   choiceCount: number;
+  /** 소문항 (1)(2) 칸 수 */
+  parts?: number;
 }
 
 const SESSION_TYPE_LABEL: Record<string, string> = {
@@ -65,7 +68,7 @@ function decideMode(answerJson: Record<string, unknown> | null): ItemMode {
   // ★ 제출 전 학생에겐 정답이 안 온다 — 서버가 정한 입력 방식(input_mode)을 그대로 쓴다
   if (typeof answerJson.input_mode === 'string') {
     const m = answerJson.input_mode as ItemMode['kind'];
-    return { kind: m, choiceCount: m === 'objective' ? Number(answerJson.choice_count) || 5 : 0 };
+    return { kind: m, choiceCount: m === 'objective' ? Number(answerJson.choice_count) || 5 : 0, parts: Number(answerJson.part_count) || 1 };
   }
   const choices = Array.isArray(answerJson.choices) ? (answerJson.choices as unknown[]) : [];
   const declaredType = (answerJson.type as string) || '';
@@ -74,10 +77,8 @@ function decideMode(answerJson: Record<string, unknown> | null): ItemMode {
   if (declaredType === 'multiple_choice' || choices.length > 0 || /^[①②③④⑤]$/.test(correctRaw) || /^[1-5]$/.test(correctRaw)) {
     return { kind: 'objective', choiceCount: Math.max(choices.length || 5, 5) > 5 ? choices.length : 5 };
   }
-  if (/^-?\d+(\.\d+)?$/.test(correctRaw.replace(/\s/g, '')) || /^-?\d+\/-?\d+$/.test(correctRaw.replace(/\s/g, ''))) {
-    return { kind: 'numeric', choiceCount: 0 };
-  }
-  return { kind: 'manual', choiceCount: 0 };
+  // ★ 2026-12-06 객관식이 아니면 수식 입력 + 자동 채점
+  return { kind: 'math', choiceCount: 0 };
 }
 
 // ============================================================================
@@ -304,7 +305,7 @@ export default function StudentAnswerPage() {
                 <span className="font-bold text-base">{item.sequence_number}번</span>
                 <span className="text-[10px] text-zinc-400">
                   {mode.kind === 'objective' && '객관식'}
-                  {mode.kind === 'numeric' && '단답형'}
+                  {(mode.kind === 'numeric' || mode.kind === 'math') && '단답형'}
                   {mode.kind === 'manual' && '서답형'}
                 </span>
               </div>
@@ -339,24 +340,28 @@ export default function StudentAnswerPage() {
                   </div>
                 )}
 
-                {(mode.kind === 'numeric' || mode.kind === 'manual') && (
+                {(mode.kind === 'numeric' || mode.kind === 'math') && (
+                  <div className="rounded-xl bg-white text-gray-900 p-2">
+                    <MathAnswerInput
+                      value={value}
+                      parts={mode.parts ?? 1}
+                      onChange={(v) => setInputs(prev => ({ ...prev, [item.sequence_number]: v }))}
+                    />
+                  </div>
+                )}
+
+                {mode.kind === 'manual' && (
                   <>
                     <input
                       type="text"
-                      inputMode={mode.kind === 'numeric' ? 'decimal' : 'text'}
-                      placeholder={mode.kind === 'numeric' ? '예: -3, 1/2, 0.25' : '답 입력'}
+                      inputMode="text"
+                      placeholder="답 입력"
                       value={value}
                       onChange={(e) =>
                         setInputs(prev => ({ ...prev, [item.sequence_number]: e.target.value }))
                       }
                       className="w-full px-3 py-3 rounded-xl bg-white/5 border border-white/10 text-base focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400/30"
                     />
-                    {mode.kind === 'manual' && (
-                      <div className="text-[10px] text-amber-400/80 mt-1.5 flex items-center gap-1">
-                        <HelpCircle size={10} />
-                        서답형 — 선생님이 직접 채점합니다
-                      </div>
-                    )}
                   </>
                 )}
               </div>

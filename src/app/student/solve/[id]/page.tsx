@@ -19,12 +19,14 @@ import {
 } from 'lucide-react';
 import { ExamProblemRenderer, type ExamRenderProblem } from '@/components/shared/ExamProblemRenderer';
 import { MixedContentRenderer } from '@/components/shared/MixedContentRenderer';
+import { MathAnswerInput, displayStudentMath } from '@/components/student/MathAnswerInput';
 
 interface PaperItem {
   seq: number;
   problem: ExamRenderProblem;
-  input_mode: 'objective' | 'numeric' | 'manual';
+  input_mode: 'objective' | 'numeric' | 'math' | 'manual';
   choice_count: number;
+  part_count?: number;
   result: null | {
     is_correct: boolean;
     held: boolean;
@@ -173,7 +175,7 @@ export default function StudentSolvePage() {
     const onKey = (e: KeyboardEvent) => {
       if (!cur || confirm) return;
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'MATH-FIELD') return;
       if (e.key === 'ArrowRight') go(idx + 1);
       else if (e.key === 'ArrowLeft') go(idx - 1);
       else if (!done && cur.input_mode === 'objective' && /^[1-9]$/.test(e.key)) {
@@ -395,36 +397,9 @@ function AnswerInput({ item, value, onChange }: { item: PaperItem; value: string
     );
   }
 
-  if (item.input_mode === 'numeric') {
-    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '0', '.'];
-    const push = (k: string) => {
-      if (k === '-' && value.length > 0) return;
-      if (value.length >= 12) return;
-      onChange(value + k);
-    };
-    return (
-      <div className="flex flex-col md:flex-row gap-2 md:items-stretch">
-        <input
-          inputMode="decimal"
-          value={value}
-          onChange={(e) => onChange(e.target.value.replace(/[^0-9./\-]/g, '').slice(0, 12))}
-          placeholder="답 (예: 12, -3, 3/4)"
-          className="md:w-56 h-14 px-4 rounded-2xl border-2 border-gray-200 text-2xl font-bold text-gray-900 focus:border-gray-900 outline-none"
-        />
-        <div className="grid grid-cols-7 gap-1.5 flex-1">
-          {keys.slice(0, 9).map((k) => (
-            <button key={k} onClick={() => push(k)} className="h-12 md:h-14 rounded-xl bg-gray-100 text-lg font-bold text-gray-800 active:bg-gray-200">{k}</button>
-          ))}
-          {keys.slice(9).map((k) => (
-            <button key={k} onClick={() => push(k)} className="h-12 md:h-14 rounded-xl bg-gray-100 text-lg font-bold text-gray-800 active:bg-gray-200">{k}</button>
-          ))}
-          <button onClick={() => push('/')} className="h-12 md:h-14 rounded-xl bg-gray-100 text-sm font-bold text-gray-800 active:bg-gray-200">분수</button>
-          <button onClick={() => onChange(value.slice(0, -1))} className="h-12 md:h-14 rounded-xl bg-gray-200 text-gray-700 flex items-center justify-center active:bg-gray-300" aria-label="지우기">
-            <Delete size={20} />
-          </button>
-        </div>
-      </div>
-    );
+  // ★ 2026-12-06 객관식이 아니면 수식 칸(분수·√·π·부등호…) — 서버가 값으로 자동 채점
+  if (item.input_mode === 'math' || item.input_mode === 'numeric') {
+    return <MathAnswerInput value={value} onChange={onChange} parts={item.part_count ?? 1} />;
   }
 
   return (
@@ -433,7 +408,7 @@ function AnswerInput({ item, value, onChange }: { item: PaperItem; value: string
         value={value}
         onChange={(e) => onChange(e.target.value.slice(0, 500))}
         rows={2}
-        placeholder="답을 적어 주세요. 이 문제는 선생님이 확인해요."
+        placeholder="답을 적어 주세요."
         className="w-full px-4 py-3 rounded-2xl border-2 border-gray-200 text-base text-gray-900 focus:border-gray-900 outline-none resize-none"
       />
     </div>
@@ -492,7 +467,7 @@ function ResultDetail({ it }: { it: PaperItem }) {
           </span>
         </div>
         <div className="text-base text-gray-700">
-          내 답 <b className="text-gray-900 ml-1 text-lg">{r.blank ? '—' : r.student_answer || '—'}</b>
+          내 답 <b className="text-gray-900 ml-1 text-lg">{r.blank || !r.student_answer ? '—' : <MixedContentRenderer content={/[\\^_{}]/.test(r.student_answer) ? `$${displayStudentMath(r.student_answer)}$` : r.student_answer} />}</b>
         </div>
         <div className="text-base text-gray-700 flex items-center gap-1">
           정답 <b className="text-gray-900 ml-1 text-lg"><MixedContentRenderer content={r.correct_answer || '—'} /></b>
