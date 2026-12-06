@@ -6,13 +6,13 @@
 // 실측(스크린샷 2026-09-04): 난이도 [기본][실력] 심화(다중) · 대단원 탭 · 행=학생(▾) · 열=소단원 · 칸=그 소단원 유형들이
 // 작은 색 타일(≈14px) 격자로 초록/노랑/빨강/회색. 유형분석은 학생 하나를 깊게, 단원분석은 반을 넓게 — 같은 데이터, 축만 전치.
 //
-// 재료·판정은 유형분석(MasteryMatrix)과 같다: 판 = 과정의 유형 전체(문제 없는 유형은 숨김), 판정 = judgeCell(문항·정답).
+// 재료·판정은 유형분석(MasteryMatrix)과 같다: 판 = 과정의 유형 전체(문제 없는 유형은 숨김), 판정 = judgeSeq(최근 5문항 가중합, 매쓰홀릭 규칙).
 // ============================================================================
 
 import { useMemo, useState } from 'react';
 import type { MasteryPayload } from '@/app/api/classes/[classId]/mastery/route';
 import {
-  BAND_SCHEMES, type BandScheme, bandOf, judgeCell, LEVEL_LABEL, type CellLevel, subjectOf, unitOf, midOf, depthOf,
+  BAND_SCHEMES, type BandScheme, bandOf, judgeSeq, oksByTime, LEVEL_LABEL, type CellLevel, subjectOf, unitOf, midOf, depthOf,
 } from '@/lib/class/mastery-bands';
 
 interface Props {
@@ -85,15 +85,15 @@ export function UnitDashboard({ data, subject, scheme, students, from, to, onPic
 
   // 학생 × 유형 → 판정
   const byStudent = useMemo(() => {
-    const m = new Map<string, Map<string, { n: number; correct: number }>>();
+    const m = new Map<string, Map<string, { n: number; correct: number; seq: Array<{ at: string; ok: boolean }> }>>();
     for (const it of data.items) {
       if (subjectOf(it.code) !== subject) continue;
       const day = it.at.slice(0, 10);
       if (from && day < from) continue;
       if (to && day > to) continue;
-      const sm = m.get(it.s) ?? new Map<string, { n: number; correct: number }>();
-      const c = sm.get(it.code) ?? { n: 0, correct: 0 };
-      c.n += 1; if (it.ok) c.correct += 1;
+      const sm = m.get(it.s) ?? new Map<string, { n: number; correct: number; seq: Array<{ at: string; ok: boolean }> }>();
+      const c = sm.get(it.code) ?? { n: 0, correct: 0, seq: [] };
+      c.n += 1; if (it.ok) c.correct += 1; c.seq.push({ at: it.at, ok: it.ok });
       sm.set(it.code, c);
       m.set(it.s, sm);
     }
@@ -165,7 +165,7 @@ export function UnitDashboard({ data, subject, scheme, students, from, to, onPic
                         <div className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${Math.min(6, Math.max(2, Math.ceil(Math.sqrt(u.types.length))))}, 14px)` }}>
                           {u.types.map((t) => {
                             const c = sm?.get(t);
-                            const j = judgeCell(c?.n ?? 0, c?.correct ?? 0);
+                            const j = judgeSeq(oksByTime(c?.seq ?? []));
                             const name = tree.names.get(t) ?? t;
                             return (
                               <button

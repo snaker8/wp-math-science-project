@@ -28,7 +28,7 @@ import { Loader2, AlertCircle, RotateCcw, ClipboardList, FileText, X } from 'luc
 import type { MasteryPayload, MasteryItem } from '@/app/api/classes/[classId]/mastery/route';
 import {
   BAND_SCHEMES, type BandScheme, bandOf, bandLabelOf, LEVEL_LABEL, type CellLevel, isWeakLevel,
-  midOf, unitOf, depthOf, cellKey, subjectOf, summarizeType, type TypeLayer, type TypeSummary,
+  midOf, unitOf, depthOf, cellKey, subjectOf, summarizeType, judgeSeq, oksByTime, type TypeLayer, type TypeSummary,
 } from '@/lib/class/mastery-bands';
 import { inferCells, type InferredCell } from '@/lib/class/mastery-infer';
 import { GenerateAssignmentModal, previewText, type CellSpec } from './GenerateAssignmentModal';
@@ -289,7 +289,12 @@ export function MasteryMatrix({ classId, className, students, initialTo, initial
     const layers = new Map<string, { n: number; correct: number; pids: Set<string> }>();
     const noBand = new Map<string, { n: number; correct: number }>();
     const unitTotals = new Map<string, { n: number; correct: number }>();
+    /** 유형별 채점 순서 — 판정(최근 5문항)용. 난이도 미상 포함 */
+    const seq = new Map<string, Array<{ at: string; ok: boolean }>>();
     for (const it of itemsView) {
+      const sq = seq.get(it.code) ?? [];
+      sq.push({ at: it.at, ok: it.ok });
+      seq.set(it.code, sq);
       const unit = unitOf(it.code);
       if (unit) {
         const r = unitTotals.get(unit) ?? { n: 0, correct: 0 };
@@ -308,7 +313,7 @@ export function MasteryMatrix({ classId, className, students, initialTo, initial
       c.n += 1; if (it.ok) c.correct += 1; c.pids.add(it.pid);
       layers.set(k, c);
     }
-    return { layers, noBand, unitTotals };
+    return { layers, noBand, unitTotals, seq };
   }, [itemsView, scheme]);
 
   const allTypeCodes = useMemo(() => {
@@ -339,13 +344,11 @@ export function MasteryMatrix({ classId, className, students, initialTo, initial
     const extra = observed.noBand.get(code);
     const summary = summarizeType(layers);
     if (extra) {
-      // 난이도 미상 문항 — 층엔 못 놓지만 정답률 판정엔 넣는다
+      // 난이도 미상 문항 — 층엔 못 놓지만 판정엔 넣는다
       summary.n += extra.n; summary.correct += extra.correct;
-      const pct = Math.round((summary.correct * 100) / summary.n);
-      summary.judgement = summary.n >= 3
-        ? { level: pct >= 90 && summary.n >= 5 ? 'master' : pct >= 80 ? 'good' : pct >= 60 ? 'shaky' : pct >= 30 ? 'weak' : 'severe', pct }
-        : { level: 'thin', pct };
     }
+    // 판정 = 최근 5문항 가중합 (매쓰홀릭 규칙, mastery-bands.judgeSeq)
+    summary.judgement = judgeSeq(oksByTime(observed.seq.get(code) ?? []));
     let inf: InferredCell | null = null;
     if (summary.judgement.level === 'none' || summary.judgement.level === 'thin') {
       for (const b of allBands) { const c = inferred.get(cellKey(code, b.key)); if (c) { inf = c; break; } }

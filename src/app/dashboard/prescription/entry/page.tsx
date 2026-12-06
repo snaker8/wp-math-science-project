@@ -1,11 +1,6 @@
-'use client';
+// 옛 담임 수동 진단 입력 — 2026-12-06 걷음(최근 60일 사용 0건). 수동 채점은 채점 화면 「수동 입력」 탭에 있다.
+import { redirect } from 'next/navigation';
 
-// src/app/dashboard/prescription/entry/page.tsx
-// 진단 결과 입력 라우트 — 실제 폼은 ManualGradingEntry.tsx (채점 허브 탭과 공용).
-// ★ Next.js page 파일은 임의 named export 금지(타입 에러) → 컴포넌트 분리.
-
-import { ManualGradingEntry } from './ManualGradingEntry';
-
-export default function EntryPage() {
-  return <ManualGradingEntry />;
+export default function PrescriptionEntryRemoved() {
+  redirect('/dashboard/grading?tab=manual');
 }
