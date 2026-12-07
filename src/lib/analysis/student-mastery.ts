@@ -99,6 +99,8 @@ export interface AnalysisNode extends Judged {
   depth: number;
   name: string;
   children: AnalysisNode[];
+  /** 판서 유형 칸: 묶인 수학비서 코드 (출제 링크용). 없으면 code 하나 */
+  codes?: string[];
 }
 
 /** code 가 node 아래(자기 자신 포함)인가 */
@@ -202,4 +204,74 @@ export function bookPrefixOf(title: string | null | undefined): string | null {
   const t = (title ?? '').trim();
   const m = /^(코어\s*(?:블랙|블루|옐로우))/.exec(t) || /^(빈출유형\s*트레이닝)/.exec(t);
   return m ? m[1].replace(/\s+/g, ' ') : null;
+}
+
+// ── 교재(판서) 유형 단위 판정 (대표 12-07) ─────────────────────────────────
+// 수학비서 세부유형은 너무 잘다 — 한 학생의 173문항이 108칸으로 흩어져 「1문항 틀림 = 약점」이 잡음이 된다.
+// 빈출유형 트레이닝의 판서 유형(세부유형 여러 개 묶음)으로 판정하고, 교재에 없는 문항은 소단원(깊이 4)으로 묶는다.
+// 어느 교재·학습지에서 풀었든 문항의 유형 코드로 같은 칸에 모인다.
+
+export interface BookType {
+  id: string;
+  lessonSeq: number;
+  lessonTitle: string;
+  seq: number;
+  name: string;
+  /** 이 판서 유형에 묶인 수학비서 코드 (깊이 4~5) */
+  codes: string[];
+}
+
+/** 판서 유형 칸 코드 — 출제 링크는 node.codes 를 쓴다 */
+export const bookLeafCode = (typeId: string) => `WT:${typeId}`;
+
+/** 문항 코드가 들어갈 판서 유형 (가장 깊게 맞는 것) */
+export function bookTypeOf(code: string, types: BookType[]): BookType | null {
+  let best: BookType | null = null; let bestLen = -1;
+  for (const t of types) for (const c of t.codes) if (underCode(code, c) && c.length > bestLen) { best = t; bestLen = c.length; }
+  return best;
+}
+
+export function buildBookTree(
+  types: BookType[], names: TreeName[], rows: ResultRow[],
+): { roots: AnalysisNode[]; unplaced: number; rowsByLeaf: Map<string, ResultRow[]> } {
+  const rowsByLeaf = new Map<string, ResultRow[]>();
+  const inBook = new Map<string, { t: BookType; rows: ResultRow[] }>();
+  const outside: ResultRow[] = [];
+  for (const r of rows) {
+    const t = bookTypeOf(r.code, types);
+    if (!t) { outside.push(r); continue; }
+    const cur = inBook.get(t.id) ?? { t, rows: [] };
+    cur.rows.push(r); inBook.set(t.id, cur);
+  }
+  const leafLevelsOf = (kids: AnalysisNode[]) => kids.map((k) => k.level);
+  const lessons = new Map<number, { title: string; kids: AnalysisNode[]; rows: ResultRow[] }>();
+  for (const { t, rows: rs } of [...inBook.values()].sort((a, b) => a.t.lessonSeq - b.t.lessonSeq || a.t.seq - b.t.seq)) {
+    const code = bookLeafCode(t.id);
+    rowsByLeaf.set(code, rs);
+    const L = lessons.get(t.lessonSeq) ?? { title: t.lessonTitle, kids: [], rows: [] };
+    L.kids.push({ code, depth: 2, name: t.name, children: [], codes: t.codes, ...judgeType(rs) });
+    L.rows.push(...rs); lessons.set(t.lessonSeq, L);
+  }
+  const roots: AnalysisNode[] = [...lessons.entries()].map(([seq, L]) => ({
+    code: `WB:${seq}`, depth: 1, name: `${seq}회 ${L.title}`, children: L.kids, ...judgeGroup(L.rows, leafLevelsOf(L.kids)),
+  }));
+
+  // 교재 밖 — 소단원(깊이 4)까지만
+  const shallow = names.filter((n) => n.depth <= 4);
+  const out = buildAnalysisTree(shallow, outside);
+  const assign = (n: AnalysisNode, rs: ResultRow[]) => {
+    if (n.children.length === 0) { rowsByLeaf.set(n.code, rs); return; }
+    const taken = new Set<ResultRow>();
+    for (const k of n.children) {
+      if (k.code.endsWith('-?')) continue;
+      const mine = rs.filter((r) => underCode(r.code, k.code));
+      mine.forEach((r) => taken.add(r));
+      assign(k, mine);
+    }
+    const unknown = n.children.find((k) => k.code.endsWith('-?'));
+    if (unknown) rowsByLeaf.set(unknown.code, rs.filter((r) => !taken.has(r)));
+  };
+  for (const r of out.roots) assign(r, outside.filter((x) => underCode(x.code, r.code)));
+  for (const r of out.roots) roots.push({ ...r, name: `교재 밖 · ${r.name}` });
+  return { roots, unplaced: out.unplaced, rowsByLeaf };
 }

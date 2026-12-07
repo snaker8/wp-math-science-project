@@ -3,6 +3,7 @@ import {
   bookPrefixOf, buildAnalysisTree, fillList, judgeType, levelOfRecent, parseScope, recentScore,
   resolveResultTypeCode, thinList, type ResultRow,
 } from './student-mastery';
+import { buildBookTree, leaves as leavesOf } from './student-mastery';
 
 const row = (ok: boolean, at: string, d: number | null = 5, code = 'MS07-01-01-01-01'): ResultRow =>
   ({ code, d, ok, at, pid: `${code}-${at}`, examId: null });
@@ -94,5 +95,35 @@ describe('범위', () => {
     expect(bookPrefixOf('코어 블랙 공통수학1 03 이차방정식')).toBe('코어 블랙');
     expect(bookPrefixOf('빈출유형 트레이닝 공통수학1 베이직 · 1회 다항식 · 확인')).toBe('빈출유형 트레이닝');
     expect(bookPrefixOf('25-3-1-F 엄궁중')).toBeNull();
+  });
+});
+
+describe('buildBookTree — 판서 유형 단위', () => {
+  const types = [
+    { id: 't1', lessonSeq: 1, lessonTitle: '다항식의 연산', seq: 2, name: '곱셈공식 변형', codes: ['MS07-01-03-05', 'MS07-01-03-03-02'] },
+    { id: 't0', lessonSeq: 1, lessonTitle: '다항식의 연산', seq: 1, name: '특정항 계수', codes: ['MS07-01-03-02'] },
+  ];
+  const names = [
+    { code: 'MS07-02', depth: 2, name: '방정식' }, { code: 'MS07-02-01', depth: 3, name: '복소수' },
+    { code: 'MS07-02-01-01', depth: 4, name: '복소수의 연산' }, { code: 'MS07-02-01-01-03', depth: 5, name: '세부' },
+  ];
+  const R = (code: string, ok: boolean, i: number) => ({ code, ok, d: 4, at: `2026-12-0${i}T00:00:00Z`, pid: `p${i}${code}`, examId: i % 2 ? '코어' : '학습지' });
+  it('세부유형 여러 개가 판서 유형 한 칸에 모이고, 교재 밖은 소단원으로', () => {
+    const rows = [
+      R('MS07-01-03-05-04', false, 1), R('MS07-01-03-05-03', true, 2), R('MS07-01-03-03-02', true, 3),
+      R('MS07-01-03-02-06', true, 1), R('MS07-02-01-01-03', false, 2), R('MS07-02-01-01-03', false, 3),
+    ];
+    const t = buildBookTree(types, names, rows);
+    expect(t.roots.map((r) => r.name)).toEqual(['1회 다항식의 연산', '교재 밖 · 방정식']);
+    expect(t.roots[0].children.map((c) => c.name)).toEqual(['특정항 계수', '곱셈공식 변형']);
+    const mul = t.roots[0].children[1];
+    expect(mul.n).toBe(3);
+    expect(mul.recent).toEqual([false, true, true]);
+    expect(mul.codes).toEqual(['MS07-01-03-05', 'MS07-01-03-03-02']);
+    expect(t.rowsByLeaf.get(mul.code)).toHaveLength(3);
+    const outLeaf = leavesOf([t.roots[1]])[0];
+    expect(outLeaf.code).toBe('MS07-02-01-01');
+    expect(outLeaf.level).toBe('weak');
+    expect(t.rowsByLeaf.get('MS07-02-01-01')).toHaveLength(2);
   });
 });

@@ -2,6 +2,7 @@
 // GET /api/classes/[classId]/students/[studentId]/analysis — 학생 분석 (docs/PLAN_STUDENT_ANALYSIS.md S3)
 //   ?subject=MS07  과목 (없으면 이 학생이 가장 많이 푼 과목)
 //   ?scope=all | weeks:N | course:<courseId> | book:<교재 묶음>
+//   ?view=book(기본, 판서 유형 단위 — 교재 밖은 소단원) | fine(수학비서 세부유형)
 // ----------------------------------------------------------------------------
 // 채점 원본(B라인)을 범위로 걸러 과목 트리(대단원→유형)에 올리고, 채울 것·더 풀 것을 뽑는다.
 // 판정·유형 코드 기준은 lib/analysis/student-mastery (반 숙달 판과 같은 7단계).
@@ -15,7 +16,7 @@ import { assertInstituteAccess } from '@/lib/security/institute-guard';
 import { resolveClassStudents, displayName, gradeLabel } from '@/lib/class/class-students';
 import { subjectOf } from '@/lib/class/mastery-bands';
 import {
-  bookPrefixOf, buildAnalysisTree, fillList, parseScope, resolveResultTypeCode, thinList,
+  bookPrefixOf, buildAnalysisTree, buildBookTree, type BookType, fillList, parseScope, resolveResultTypeCode, thinList,
   type AnalysisNode, type ResultRow, type TreeName,
 } from '@/lib/analysis/student-mastery';
 
@@ -42,6 +43,9 @@ export interface AnalysisPayload {
   /** 숫자변형(쌍둥이)이 있는 틀린 문항 수 — 유형 코드별 */
   twinsReady: Record<string, number>;
   unplaced: number;
+  /** book = 판서 유형 단위(빈출유형 트레이닝), fine = 수학비서 세부유형 단위 */
+  view: 'book' | 'fine';
+  views: Array<'book' | 'fine'>;
 }
 
 export async function GET(req: NextRequest, { params }: RouteParams) {
@@ -176,6 +180,7 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
   const base: AnalysisPayload = {
     student, subject: subj ? { code: subj, name: subjName.get(subj) ?? subj } : null, subjects, scopes, scope: scopeRaw,
     total: { n: 0, correct: 0 }, roots: [], fill: [], thin: [], problems: {}, twinsReady: {}, unplaced: unplacedNoCode,
+    view: 'fine', views: ['fine'],
   };
   if (!subj) return NextResponse.json(base);
 
@@ -194,18 +199,53 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
   }
 
   const subjRows = rows.filter((r) => subjectOf(r.code) === subj);
-  const { roots, unplaced } = buildAnalysisTree(names, subjRows);
+
+  // 판서 유형 — 이 과목을 다루는 빈출유형 트레이닝(베이직·마스터는 유형이 같아 베이직 기준)
+  const bookTypes: BookType[] = [];
+  {
+    const { data: wbs } = await sb.from('workbooks').select('id').eq('level', 1).is('deleted_at', null);
+    const wbIds = ((wbs ?? []) as Array<{ id: string }>).map((w) => w.id);
+    if (wbIds.length > 0) {
+      const { data: ls } = await sb.from('workbook_lessons').select('id, seq, title').in('workbook_id', wbIds);
+      const lessonById = new Map(((ls ?? []) as Array<{ id: string; seq: number; title: string }>).map((l) => [l.id, l]));
+      const lids = Array.from(lessonById.keys());
+      for (let i = 0; i < lids.length; i += 200) {
+        const { data } = await sb.from('workbook_types').select('id, lesson_id, seq, type_name, ms_codes').in('lesson_id', lids.slice(i, i + 200));
+        for (const t of (data ?? []) as Array<{ id: string; lesson_id: string; seq: number; type_name: string; ms_codes: string[] | null }>) {
+          const codes = (t.ms_codes ?? []).filter((c) => c && c.startsWith(subj + '-'));
+          const L = lessonById.get(t.lesson_id);
+          if (codes.length && L) bookTypes.push({ id: t.id, lessonSeq: L.seq, lessonTitle: L.title, seq: t.seq, name: t.type_name, codes });
+        }
+      }
+    }
+  }
+  const views: Array<'book' | 'fine'> = bookTypes.length ? ['book', 'fine'] : ['fine'];
+  const view: 'book' | 'fine' = bookTypes.length && url.searchParams.get('view') !== 'fine' ? 'book' : 'fine';
+
+  let roots: AnalysisNode[]; let unplaced: number;
+  const rowsByLeaf = new Map<string, ResultRow[]>();
+  if (view === 'book') {
+    const t = buildBookTree(bookTypes, names, subjRows);
+    roots = t.roots; unplaced = t.unplaced;
+    t.rowsByLeaf.forEach((v, k) => rowsByLeaf.set(k, v));
+  } else {
+    const t = buildAnalysisTree(names, subjRows);
+    roots = t.roots; unplaced = t.unplaced;
+    const walk = (n: AnalysisNode) => { if (n.children.length === 0) rowsByLeaf.set(n.code, subjRows.filter((r) => n.code.endsWith('-?') ? false : r.code === n.code || r.code.startsWith(n.code + '-'))); else n.children.forEach(walk); };
+    roots.forEach(walk);
+  }
   const fill = fillList(roots);
   const thin = thinList(roots);
 
-  // 9) 펼쳐보기용 문항 + 숫자변형 준비 수 (채울 것 유형의 틀린 문항)
+  // 9) 펼쳐보기용 문항 + 숫자변형 준비 수 (채울 것 칸의 틀린 문항)
   const problems: Record<string, AnalysisProblem[]> = {};
-  for (const r of subjRows) {
-    (problems[r.code] ??= []).push({ pid: r.pid, ok: r.ok, at: r.at, d: r.d, examId: r.examId, examTitle: r.examId ? examTitle.get(r.examId) ?? '' : '' });
-  }
-  for (const k of Object.keys(problems)) problems[k].sort((a, b) => (a.at < b.at ? 1 : -1));
-  const fillCodes = new Set(fill.map((f) => f.code));
-  const wrongPids = Array.from(new Set(subjRows.filter((r) => !r.ok && Array.from(fillCodes).some((c) => r.code === c || r.code.startsWith(c + '-'))).map((r) => r.pid)));
+  rowsByLeaf.forEach((rs, code) => {
+    problems[code] = rs.map((r) => ({ pid: r.pid, ok: r.ok, at: r.at, d: r.d, examId: r.examId, examTitle: r.examId ? examTitle.get(r.examId) ?? '' : '' }))
+      .sort((a, b) => (a.at < b.at ? 1 : -1));
+  });
+  const wrongByFill = new Map<string, string[]>();
+  for (const f of fill) wrongByFill.set(f.code, (rowsByLeaf.get(f.code) ?? []).filter((r) => !r.ok).map((r) => r.pid));
+  const wrongPids = Array.from(new Set(Array.from(wrongByFill.values()).flat()));
   const twinsReady: Record<string, number> = {};
   if (wrongPids.length > 0) {
     const has = new Set<string>();
@@ -213,15 +253,12 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
       const { data } = await sb.from('problem_twins').select('problem_id').in('problem_id', wrongPids.slice(i, i + 200));
       for (const t of (data ?? []) as Array<{ problem_id: string }>) has.add(t.problem_id);
     }
-    for (const r of subjRows) {
-      if (r.ok || !has.has(r.pid)) continue;
-      for (const c of fillCodes) if (r.code === c || r.code.startsWith(c + '-')) twinsReady[c] = (twinsReady[c] ?? 0) + 1;
-    }
+    wrongByFill.forEach((ps, code) => { const n = ps.filter((p) => has.has(p)).length; if (n) twinsReady[code] = n; });
   }
 
   return NextResponse.json({
     ...base,
     total: { n: subjRows.length, correct: subjRows.filter((r) => r.ok).length },
-    roots, fill, thin, problems, twinsReady, unplaced: unplaced + unplacedNoCode,
+    roots, fill, thin, problems, twinsReady, unplaced: unplaced + unplacedNoCode, view, views,
   } satisfies AnalysisPayload);
 }
