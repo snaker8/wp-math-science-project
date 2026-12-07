@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   School, Layers, Target, BookOpen, FileSpreadsheet, Stethoscope, Undo2,
-  ArrowRight, Loader2, Sparkles,
+  ArrowRight, Loader2, Sparkles, ListChecks,
 } from 'lucide-react';
 import type { SourceSummary } from '@/app/api/exams/source-summary/route';
 
@@ -47,6 +47,14 @@ const CARDS: SourceCard[] = [
     title: '유형별 · 단원별',
     desc: '수학비서 단원 트리에서 유형을 골라 난이도별로 배분합니다. 서술형·고난도도 여기서 거릅니다.',
     stat: (s) => (s.problems > 0 ? `유형 붙은 문제 ${s.classified.toLocaleString()} / ${s.problems.toLocaleString()}` : null),
+  },
+  {
+    // 12-07 대표: 「시험지 출제」는 따로 두지 않고 새 시험지 만들기 안으로 — 전체에서 직접 고르는 길을 카드로 둔다.
+    href: '/dashboard/exam-create?source=all',
+    icon: ListChecks,
+    title: '직접 골라 담기 (전체 문제)',
+    desc: '출처를 가리지 않고 단원·유형·난이도로 찾아 문제를 하나씩 골라 담습니다.',
+    stat: (s) => (s.problems > 0 ? `전체 문제 ${s.problems.toLocaleString()}` : null),
   },
   {
     href: '/dashboard/exam-create?source=weak',

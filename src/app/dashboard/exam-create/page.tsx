@@ -970,13 +970,19 @@ export default function ExamCreatePage() {
               <BookOpen className="h-5 w-5 text-content-tertiary" />
             </div>
             <div>
-              <h1 className="text-xl font-bold">시험지 출제</h1>
+              <h1 className="text-xl font-bold">새 시험지 만들기 — 골라 담기</h1>
               <p className="mt-0.5 text-xs text-zinc-400">
                 단원·유형·난이도로 문제은행을 검색하여 시험지에 편성
               </p>
             </div>
           </div>
           <div className="flex items-center gap-4">
+            <Link
+              href="/dashboard/exam/new"
+              className="text-xs text-zinc-400 underline underline-offset-2 hover:text-content-primary"
+            >
+              ← 새 시험지 만들기
+            </Link>
             <Link
               href="/dashboard/create"
               className="rounded-full border border-white/[.12] bg-white/[.04] px-3.5 py-1.5 text-xs font-semibold text-content-secondary hover:bg-white/[.08] hover:text-content-primary"
