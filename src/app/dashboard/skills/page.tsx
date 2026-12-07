@@ -3,5 +3,5 @@
 import { redirect } from 'next/navigation';
 
 export default function SkillsPage() {
-  redirect('/dashboard/exam-create');
+  redirect('/dashboard/exam/new');
 }
