@@ -77,7 +77,7 @@ export const dashboardNavItems: NavItem[] = [
     href: '/dashboard/exam-create',
     icon: SquarePen,
     label: '시험지 출제',
-    description: '출처·단원·난이도로 문제를 골라 담고 난이도 분포를 보며 편성',
+    description: '기출·시중교재·모의고사·진단·취약·오답에서 문제를 골라 담거나, 유형·난이도 비율로 자동으로 뽑기',
     group: 'main',
   },
   {
@@ -142,8 +142,8 @@ export const dashboardNavItems: NavItem[] = [
   {
     href: '/dashboard/exam-management',
     icon: ClipboardCheck,
-    label: '자산 시험지 출제',
-    description: '자산화된 시험지 그대로 인쇄·배포·출제',
+    label: '만든 시험지 내기',
+    description: '만들어 둔 시험지를 그대로 인쇄하거나 학생에게 내기 · 유사 시험지 · 출제 현황',
     group: 'main',
   },
   {
@@ -364,7 +364,7 @@ export const topNavGroups: NavGroup[] = [
     children: [
       // ★ 상단 메뉴는 이 목록으로 구성된다 — NAV_ITEMS 에 항목만 추가하면 화면에 안 뜬다.
       //   (2026-09-01: 항목만 넣고 여기 연결을 빠뜨려 "메뉴에 안 보인다" 재발)
-      dash('/dashboard/exam/new'),         // ★ 새 시험지 만들기 — 소스 선택 진입 (설계서 S2)
+      // ★ 2026-12-07 「새 시험지 만들기」(카드 모음)는 「시험지 출제」 탭과 같은 내용이라 걷음 — /dashboard/exam/new 는 시험지 출제로 넘김.
       dash('/dashboard/exam-create'),      // 시험지 출제 (출처·단원·난이도 + 난이도 분포)
       // ★ 2026-10-25 대표 「출제 탭에 기존 출제 탭은 삭제」 — '유형별 출제 (기존)'(/dashboard/create) 메뉴 항목 제거.
       //   라우트·화면은 그대로(설계서 §6: 라우트는 남긴다). 「새 시험지 만들기」의 유형별 카드와 대시보드 바로가기로는 계속 열린다.
@@ -391,7 +391,7 @@ export const topNavGroups: NavGroup[] = [
       //   대표가 "설명한 게 어디 있는지 모르겠다" 고 했다. 학원은 반 단위로 굴러가니
       //   [수업] 을 열면 반이 먼저 보여야 한다. 반 카드의 「반 열기」 가 허브다.
       tutor('/tutor/classes'),                 // 반 (허브 입구)
-      tutor('/dashboard/class'),               // 수업 홈 (학생 종합)
+      // ★ 2026-12-07 수업 홈(/dashboard/class)은 「출제 관리」와 같은 화면이라 걷음 — 출제 관리로 넘김.
       // ★ 단계 9 (2026-09-06): 학생 성적·학생 진단·진단 종합 리포트는 반 허브 학생 화면의 링크로 — 메뉴에서 걷음
       // ★ 2026-12-07 클리닉시험지(/tutor/clinic) 뺌 — 가짜 예시 문제만 있던 화면. 오답 클리닉 = 출제 「오답(학생별)」·학생 학습 분석 「채울 것」.
       tutor('/tutor/students'),                // 학생 관리

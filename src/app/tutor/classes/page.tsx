@@ -281,7 +281,7 @@ export default function ClassesPage() {
                 </div>
 
                 {/* Body */}
-                <Link href={`/tutor/classes/${cls.id}`} className="flex-1">
+                <Link href={`/dashboard/class/${cls.id}`} className="flex-1">
                   <h3 className="text-base font-bold text-white">{cls.name}</h3>
                   <p className="mt-1 line-clamp-2 text-xs text-zinc-500">
                     {cls.description || '반 설명이 없습니다.'}
@@ -323,13 +323,6 @@ export default function ClassesPage() {
                     className="flex items-center justify-center gap-1.5 rounded-md bg-white/5 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10"
                   >
                     등록 관리
-                  </Link>
-                  <Link
-                    href={`/tutor/classes/${cls.id}`}
-                    className="flex h-7 w-9 items-center justify-center rounded-md border border-white/[.08] bg-white/[.04] text-zinc-300 hover:bg-white/[.06] hover:text-white"
-                    title="학생 추가"
-                  >
-                    <UserPlus size={13} />
                   </Link>
                 </div>
               </div>

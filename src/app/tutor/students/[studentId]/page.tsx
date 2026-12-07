@@ -13,7 +13,7 @@ export default function StudentDetailPage() {
   const params = useParams();
   const studentId = (params?.studentId as string) || '';
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen">
       <StudentDetailContent studentId={studentId} />
     </div>
   );
