@@ -348,7 +348,7 @@ export const topNavGroups: NavGroup[] = [
     icon: FolderOpen,
     children: [
       dash('/dashboard/cloud'),              // 과사람클라우드 (시험지·문제 라이브러리)
-      dash('/dashboard/skills'),             // 유형/문제관리
+      // ★ 2026-12-07 유형/문제 관리(/dashboard/skills) 걷음 — 트리가 안 뜨던 화면이고, 유형으로 문제 찾기·인쇄는 시험지 출제에서 된다.
       // 출판교재 유사문제(/dashboard/similar) 는 전부 가짜 데이터라 걷음(2026-12-07)
       dash('/dashboard/materials'),          // 학원자료
       dash('/dashboard/textbooks'),          // 수학교재 (시중교재 PDF 내려받기, 권한제)
