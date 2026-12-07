@@ -70,7 +70,7 @@ export const dashboardNavItems: NavItem[] = [
     href: '/dashboard/exam/new',
     icon: SquarePen,
     label: '새 시험지 만들기',
-    description: '무엇을 근거로 뽑을지 고르고 시작 (설계서 S2 — 출제 진입 하나)',
+    description: '기출·유형별·취약·오답·시중교재·모의고사·진단 중 무엇으로 뽑을지 고르고 시작',
     group: 'main',
   },
   {
@@ -368,7 +368,7 @@ export const topNavGroups: NavGroup[] = [
       dash('/dashboard/exam-create'),      // 시험지 출제 (출처·단원·난이도 + 난이도 분포)
       // ★ 2026-10-25 대표 「출제 탭에 기존 출제 탭은 삭제」 — '유형별 출제 (기존)'(/dashboard/create) 메뉴 항목 제거.
       //   라우트·화면은 그대로(설계서 §6: 라우트는 남긴다). 「새 시험지 만들기」의 유형별 카드와 대시보드 바로가기로는 계속 열린다.
-      tutor('/dashboard/curation'),        // AI 자동 출제
+      // ★ 2026-12-07 대표 「AI출제는 지금 안되니 없애야」 — AI 자동 출제(/dashboard/curation) 메뉴에서 뺌. 라우트는 남김.
       dash('/dashboard/exam-management'),  // 자산 시험지 출제 (자산화 시험지 인쇄·배포)
       tutor('/dashboard/assignments'),     // 출제 관리 (학생별 출제 현황·점수)
     ],
@@ -393,7 +393,7 @@ export const topNavGroups: NavGroup[] = [
       tutor('/tutor/classes'),                 // 반 (허브 입구)
       tutor('/dashboard/class'),               // 수업 홈 (학생 종합)
       // ★ 단계 9 (2026-09-06): 학생 성적·학생 진단·진단 종합 리포트는 반 허브 학생 화면의 링크로 — 메뉴에서 걷음
-      tutor('/tutor/clinic'),                  // 클리닉시험지
+      // ★ 2026-12-07 클리닉시험지(/tutor/clinic) 뺌 — 가짜 예시 문제만 있던 화면. 오답 클리닉 = 출제 「오답(학생별)」·학생 학습 분석 「채울 것」.
       tutor('/tutor/students'),                // 학생 관리
     ],
   },
