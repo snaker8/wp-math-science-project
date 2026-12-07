@@ -226,6 +226,23 @@ export default function AssignmentsPage() {
           >
             <PieChart size={14} /> 유형분석 <ExternalLink size={11} className="opacity-50" />
           </Link>
+          {/* 수업 홈에 있던 학생 바로가기 — 수업 홈을 이 화면으로 합치며 옮김(2026-12-07). 학생을 골랐을 때만 보인다. */}
+          {selStudent && (
+            <>
+              <Link
+                href={`/tutor/students/${selStudent}`}
+                className="flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-content-tertiary border-b-2 border-transparent hover:text-content-primary"
+              >
+                학생 상세 <ExternalLink size={11} className="opacity-50" />
+              </Link>
+              <Link
+                href={`/dashboard/prescription/report?studentId=${selStudent}`}
+                className="flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-content-tertiary border-b-2 border-transparent hover:text-content-primary"
+              >
+                진단 종합 리포트 <ExternalLink size={11} className="opacity-50" />
+              </Link>
+            </>
+          )}
         </div>
 
         {error && (

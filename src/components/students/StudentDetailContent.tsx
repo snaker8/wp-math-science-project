@@ -488,6 +488,24 @@ export default function StudentDetailContent({ studentId, onClose }: { studentId
                     반에 배정된 학생만 유형별 학습 분석이 표시됩니다.
                   </div>
                 )}
+
+                {/* 반복 함정 — 실제 오답 누적 기록. 12-07 정리 때 같이 지웠다가 되살림(다른 화면에 없는 정보) */}
+                <Card title="반복 함정 Top 10" icon={AlertTriangle}>
+                  {data.pitfalls.length === 0 ? (
+                    <div className="py-8 text-center text-content-tertiary text-sm">
+                      오답 시 자동 누적되는 함정 기록이 없습니다.
+                    </div>
+                  ) : (
+                    <ul className="space-y-2">
+                      {data.pitfalls.map((p) => (
+                        <li key={p.pitfall_code} className="flex items-center justify-between text-sm py-2 px-3 rounded-lg bg-white/5 border border-white/5">
+                          <div className="font-mono text-xs text-content-secondary">{p.pitfall_code}</div>
+                          <span className="text-rose-300 font-bold text-xs">{p.hitCount}회</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
               </div>
             )}
 
