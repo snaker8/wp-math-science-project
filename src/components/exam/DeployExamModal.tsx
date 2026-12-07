@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { gradeIntToLabel } from '@/lib/students/grade-label';
 
-interface StudentOption { id: string; name: string; grade: string; className: string; institute?: string; instituteId?: string | null; }
+interface StudentOption { id: string; name: string; grade: string; className: string; classId?: string | null; institute?: string; instituteId?: string | null; }
 interface InstituteOption { id: string; name: string; }
 
 export interface DeployResult {
@@ -50,13 +50,19 @@ export default function DeployExamModal({ isOpen, onClose, exam, onDeployed }: P
   // 학원(institute) 구분/선택 — super_admin·다중학원에서만 노출
   const [institutes, setInstitutes] = useState<InstituteOption[]>([]);
   const [selectedInstitute, setSelectedInstitute] = useState<string>(''); // '' = 전체
+  // 과제명·마감일 — 반에 든 학생은 반 과제 목록에도 올린다 (매쓰홀릭 과제 출제: 과제명·과제기간, 2026-12-07)
+  const [taskTitle, setTaskTitle] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [toClass, setToClass] = useState(true);
+  const [classNote, setClassNote] = useState<string | null>(null);
 
   // 모달 열릴 때 초기화
   useEffect(() => {
     if (!isOpen) return;
     setResult(null); setError(null); setSelected(new Set()); setSearch('');
     setSelectedInstitute('');
-  }, [isOpen]);
+    setTaskTitle(exam?.title ?? ''); setDueDate(''); setToClass(true); setClassNote(null);
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 학생 로드 (모달 열릴 때 + 학원 선택 변경 시)
   useEffect(() => {
@@ -121,6 +127,28 @@ export default function DeployExamModal({ isOpen, onClose, exam, onDeployed }: P
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || '출제 실패');
+      // 반에 든 학생 → 그 반의 과제 목록에도 올린다. 제출 현황은 반 허브가 채점 세션에서 계산하므로 과제 행만 만들면 된다.
+      if (toClass) {
+        const createdIds = new Set(((data as DeployResult).created ?? []).map((c) => c.student_id));
+        const byClass = new Map<string, string[]>();
+        for (const s of students) {
+          if (!s.classId || !selected.has(s.id) || !createdIds.has(s.id)) continue;
+          byClass.set(s.classId, [...(byClass.get(s.classId) ?? []), s.id]);
+        }
+        let ok = 0; let fail = 0;
+        for (const [classId, ids] of byClass) {
+          const r = await fetch(`/api/classes/${classId}/assignments`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: taskTitle.trim() || exam.title, kind: 'unit', examId: exam.id,
+              dueAt: dueDate ? new Date(`${dueDate}T23:59:59`).toISOString() : null, studentIds: ids,
+            }),
+          }).catch(() => null);
+          if (r && r.ok) ok += 1; else fail += 1;
+        }
+        if (ok + fail > 0) setClassNote(fail === 0 ? `반 ${ok}곳의 과제 목록에 올렸습니다.` : `반 과제 목록: ${ok}곳 올림, ${fail}곳 실패 — 반 화면에서 확인해 주세요.`);
+      }
       setResult(data as DeployResult);
       onDeployed?.(data as DeployResult);
     } catch (e: unknown) {
@@ -160,6 +188,7 @@ export default function DeployExamModal({ isOpen, onClose, exam, onDeployed }: P
                 {result.skipped.length > 0 && (
                   <span className="text-amber-400 text-sm">· {result.skipped.length}명 건너뜀</span>
                 )}
+                {classNote && <span className="text-zinc-400 text-sm">· {classNote}</span>}
               </div>
               {result.created.length > 0 && (
                 <button
@@ -242,6 +271,24 @@ export default function DeployExamModal({ isOpen, onClose, exam, onDeployed }: P
                 </select>
               </div>
             )}
+
+            {/* 과제명·마감일 */}
+            <div className="px-5 pt-4 flex flex-wrap items-end gap-3">
+              <div className="flex-1 min-w-[220px]">
+                <label className="block text-[11px] font-semibold text-zinc-400 mb-1">과제명</label>
+                <input value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} placeholder={exam?.title ?? ''}
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-zinc-800 text-sm text-content-primary border border-zinc-700 outline-none focus:border-white/25" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-400 mb-1">마감일 (선택)</label>
+                <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)}
+                  className="py-1.5 px-2.5 rounded-lg bg-zinc-800 text-sm text-content-primary border border-zinc-700 outline-none focus:border-white/25 [color-scheme:dark]" />
+              </div>
+              <label className="flex items-center gap-1.5 pb-2 text-xs text-zinc-300 cursor-pointer">
+                <input type="checkbox" checked={toClass} onChange={(e) => setToClass(e.target.checked)} />
+                반 과제 목록에도 올리기
+              </label>
+            </div>
 
             {/* 학년/반 토글 */}
             <div className="px-5 pt-4">

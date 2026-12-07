@@ -1,5 +1,6 @@
 'use client';
 
+import DeployExamModal from '@/components/exam/DeployExamModal';
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { bandLabelOf } from '@/lib/class/mastery-bands';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -1466,6 +1467,7 @@ export default function PaperCreatePage() {
   const [rounds, setRounds] = useState<number>(1);
   const [roundsNotice, setRoundsNotice] = useState<string | null>(null);
   const [generatedExamId, setGeneratedExamId] = useState<string | null>(null);
+  const [showDeploy, setShowDeploy] = useState(false);
   // ★ 인쇄 통일 (2026-10-10): 생성된 시험지는 DB 에 있으므로 클라우드·시험관리와 같은 훅·매핑으로 읽는다
   const { problems: generatedDbProblems, isLoading: generatedLoading, refetch: refetchGenerated } = useExamProblems(generatedExamId);
   const unifiedProblems: ProblemData[] = useMemo(() => generatedDbProblems.map((p) => ({
@@ -2045,6 +2047,16 @@ export default function PaperCreatePage() {
                 {[1, 2, 3].map((n) => <option key={n} value={n}>{n}회차</option>)}
               </select>
             )}
+            {/* ★ 만든 자리에서 바로 학생에게 출제 (대표 2026-12-07 「어느 시험지든 만들면 학생에게 출제 되게」) */}
+            {generatedExamId && (
+              <button
+                type="button"
+                onClick={() => setShowDeploy(true)}
+                className="flex items-center gap-1.5 rounded-full border border-white/[.14] bg-white/[.06] px-4 py-2 text-sm font-semibold text-content-primary hover:bg-white/[.1]"
+              >
+                <span>학생에게 출제</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={generatedExamId ? () => router.push('/dashboard/exam-management') : handleSaveExam}
@@ -2346,6 +2358,11 @@ export default function PaperCreatePage() {
             excludeRecentDays={dedupeDays}
             withSolution={withSolution}
           />
+      <DeployExamModal
+        isOpen={showDeploy}
+        onClose={() => setShowDeploy(false)}
+        exam={generatedExamId ? { id: generatedExamId, title: paperName.trim() || '시험지' } : null}
+      />
         </div>
       </div>
 
