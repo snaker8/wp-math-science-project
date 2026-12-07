@@ -5,6 +5,7 @@
 // ----------------------------------------------------------------------------
 // 판정 = 매쓰홀릭 유형분석 규칙(최근 5문항 가중합 6·6·4·2·1, 08 §15). 범위 = 전체·최근 N주·교재·코스.
 // 단원은 단계를 매기지 않고 아래 유형 분포를 보여 준다(매쓰홀릭도 칸 = 유형 단위).
+// 기본은 판서 유형 단위(대표 12-07) — 세부유형은 너무 잘아 「1문항 틀림 = 약점」이 잡음이 된다. 교재 밖 문항은 소단원.
 // ============================================================================
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -62,6 +63,7 @@ function makeHref(codes: string[]): string {
 export default function StudentAnalysisPanel({ classId, studentId }: { classId: string; studentId: string }) {
   const [scope, setScope] = useState('all');
   const [subject, setSubject] = useState<string | null>(null);
+  const [view, setView] = useState<'book' | 'fine'>('book');
   const [data, setData] = useState<AnalysisPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -73,12 +75,13 @@ export default function StudentAnalysisPanel({ classId, studentId }: { classId: 
     try {
       const q = new URLSearchParams({ scope });
       if (subject) q.set('subject', subject);
+      q.set('view', view);
       const res = await fetch(`/api/classes/${classId}/students/${studentId}/analysis?${q}`, { cache: 'no-store' });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
       setData(j as AnalysisPayload);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setLoading(false); }
-  }, [classId, studentId, scope, subject]);
+  }, [classId, studentId, scope, subject, view]);
   useEffect(() => { void load(); }, [load]);
 
   const leafCount = useMemo(() => {
@@ -136,6 +139,13 @@ export default function StudentAnalysisPanel({ classId, studentId }: { classId: 
         <h2 className="text-sm font-semibold text-content-primary">학습 분석</h2>
         <span className="text-[11px] text-content-muted" title="유형마다 최근 5문항(최신부터 6·6·4·2·1점)으로 판정 — 매쓰홀릭 유형분석과 같은 규칙">최근 5문항 기준</span>
         <div className="ml-auto flex flex-wrap items-center gap-1 text-[11px]">
+          {(data?.views.length ?? 0) > 1 && (
+            <span className="mr-1 inline-flex overflow-hidden rounded-md border border-white/10" title="판서 유형 = 빈출유형 트레이닝 판서의 유형(세부유형 여러 개 묶음), 교재 밖 문항은 소단원으로">
+              {(['book', 'fine'] as const).map((v) => (
+                <button key={v} onClick={() => setView(v)} className={`px-2 py-0.5 ${view === v ? 'bg-white/15 text-content-primary' : 'text-content-tertiary hover:text-content-primary'}`}>{v === 'book' ? '판서 유형' : '세부유형'}</button>
+              ))}
+            </span>
+          )}
           {(data?.subjects.length ?? 0) > 1 && (
             <select value={subject ?? data?.subject?.code ?? ''} onChange={(e) => setSubject(e.target.value)} className="rounded-md border border-white/10 bg-transparent px-2 py-0.5 text-content-secondary">
               {data!.subjects.map((s) => <option key={s.code} value={s.code} className="bg-zinc-900">{s.name} ({s.items})</option>)}
@@ -167,7 +177,7 @@ export default function StudentAnalysisPanel({ classId, studentId }: { classId: 
               <div className="flex items-center justify-between border-b border-white/10 px-4 py-2">
                 <h3 className="text-xs font-semibold text-content-primary">채울 것 {data.fill.length}</h3>
                 {data.fill.length > 0 && (
-                  <Link href={makeHref(data.fill.slice(0, 10).map((f) => f.code))} className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-black hover:bg-white/90">
+                  <Link href={makeHref(data.fill.slice(0, 10).flatMap((f) => f.codes ?? [f.code.replace(/-\?$/, '')]))} className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-black hover:bg-white/90">
                     상위 {Math.min(10, data.fill.length)}유형 출제
                   </Link>
                 )}
@@ -185,7 +195,7 @@ export default function StudentAnalysisPanel({ classId, studentId }: { classId: 
                         <Recent recent={f.recent} />
                         <span className="tabular-nums">{f.correct}/{f.n}</span>
                         {data.twinsReady[f.code] ? <span title="틀린 문항 중 숫자변형(쌍둥이)이 있는 수">숫자변형 {data.twinsReady[f.code]}</span> : null}
-                        <Link href={makeHref([f.code])} className="ml-auto text-content-tertiary underline-offset-2 hover:text-content-primary hover:underline">같은 유형 내기</Link>
+                        <Link href={makeHref(f.codes ?? [f.code.replace(/-\?$/, '')])} className="ml-auto text-content-tertiary underline-offset-2 hover:text-content-primary hover:underline">같은 유형 내기</Link>
                       </div>
                     </li>
                   ))}
