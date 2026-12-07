@@ -89,163 +89,12 @@ const gradeOptions: GradeOption[] = [
   { value: 'mid3', label: '중 3학년' },
 ];
 
-const mockProviderFolderGroups: FolderGroup[] = [
-  {
-    id: 'g1',
-    name: '고 1학년',
-    folders: [
-      {
-        id: 'f1', name: '레벨테스트', subfolderCount: 0,
-        children: [],
-      },
-      {
-        id: 'f2', name: '진단평가', subfolderCount: 2,
-        children: [
-          { id: 'f2-1', name: '중단원 진단평가', subfolderCount: 0 },
-          { id: 'f2-2', name: '대단원 진단평가', subfolderCount: 0 },
-        ],
-      },
-      {
-        id: 'f3', name: '교과서TWINS(공수1)', subfolderCount: 7,
-        children: [
-          { id: 'f3-1', name: '천재(전)', subfolderCount: 0 },
-          { id: 'f3-2', name: '천재(홍)', subfolderCount: 0 },
-          { id: 'f3-3', name: '지학사', subfolderCount: 0 },
-          { id: 'f3-4', name: '미래엔', subfolderCount: 0 },
-          { id: 'f3-5', name: '동아', subfolderCount: 0 },
-          { id: 'f3-6', name: '비상', subfolderCount: 0 },
-          { id: 'f3-7', name: 'YBM', subfolderCount: 0 },
-        ],
-      },
-      {
-        id: 'f4', name: '교과서TWINS(공수2)', subfolderCount: 7,
-        children: [
-          { id: 'f4-1', name: '천재(전)', subfolderCount: 0 },
-          { id: 'f4-2', name: '천재(홍)', subfolderCount: 0 },
-          { id: 'f4-3', name: '지학사', subfolderCount: 0 },
-          { id: 'f4-4', name: '미래엔', subfolderCount: 0 },
-          { id: 'f4-5', name: '동아', subfolderCount: 0 },
-          { id: 'f4-6', name: '비상', subfolderCount: 0 },
-          { id: 'f4-7', name: 'YBM', subfolderCount: 0 },
-        ],
-      },
-      {
-        id: 'f5', name: '교사용TWINS(공수1)', subfolderCount: 1,
-        children: [{ id: 'f5-1', name: '내신고쟁이', subfolderCount: 0 }],
-      },
-      {
-        id: 'f6', name: '교사용TWINS(공수2)', subfolderCount: 1,
-        children: [{ id: 'f6-1', name: '내신고쟁이', subfolderCount: 0 }],
-      },
-      {
-        id: 'f7', name: '출판교재 평가자료(공수1)', subfolderCount: 1,
-        children: [{ id: 'f7-1', name: '내신고쟁이', subfolderCount: 0 }],
-      },
-    ],
-  },
-  {
-    id: 'g2',
-    name: '중 2학년',
-    folders: [
-      {
-        id: 'mf1', name: '레벨테스트', subfolderCount: 2,
-        children: [
-          { id: 'mf1-1', name: '기본', subfolderCount: 0 },
-          { id: 'mf1-2', name: '심화', subfolderCount: 0 },
-        ],
-      },
-      {
-        id: 'mf2', name: '진단평가', subfolderCount: 2,
-        children: [
-          { id: 'mf2-1', name: '중단원 진단평가', subfolderCount: 0 },
-          { id: 'mf2-2', name: '대단원 진단평가', subfolderCount: 0 },
-        ],
-      },
-      {
-        id: 'mf3', name: '교과서TWINS', subfolderCount: 10,
-        children: [
-          { id: 'mf3-1', name: '천재(전)', subfolderCount: 0 },
-          { id: 'mf3-2', name: '천재(홍)', subfolderCount: 0 },
-          { id: 'mf3-3', name: '지학사', subfolderCount: 0 },
-        ],
-      },
-      {
-        id: 'mf4', name: '2022개정교과서', subfolderCount: 3,
-        children: [
-          { id: 'mf4-1', name: '천재', subfolderCount: 0 },
-          { id: 'mf4-2', name: '비상', subfolderCount: 0 },
-          { id: 'mf4-3', name: '미래엔', subfolderCount: 0 },
-        ],
-      },
-      {
-        id: 'mf5', name: '교사용TWINS', subfolderCount: 2,
-        children: [
-          { id: 'mf5-1', name: '기본', subfolderCount: 0 },
-          { id: 'mf5-2', name: '심화', subfolderCount: 0 },
-        ],
-      },
-      {
-        id: 'mf6', name: '시험대비', subfolderCount: 1,
-        children: [{ id: 'mf6-1', name: '중간/기말', subfolderCount: 0 }],
-      },
-    ],
-  },
-];
+// 출판사 제공 자료는 실제 데이터가 없어 걷음(2026-12-07) — 예전엔 가짜 폴더·난수 문항 수를 보여 줬다.
+const mockProviderFolderGroups: FolderGroup[] = [];
 
 function generateMockExams(folderName: string, subFolder?: string): ExamListItem[] {
-  const isHigh = true;
-  const prefix = subFolder || folderName;
-  const baseExams: ExamListItem[] = [];
-
-  // Generate realistic exam items
-  const sections = [
-    { scope: '1.1 다항식의 연산 ~ 1.1.1 다항식의 연산', steps: 3 },
-    { scope: '1.1 다항식의 연산 ~ 1.2.2 나머지정리와 인수분해', steps: 3 },
-    { scope: '1.3 인수분해 ~ 1.3.1 인수분해', steps: 1 },
-    { scope: '2.1 단항식의 계산 ~ 2.1.2 단항식의 곱셈과 나눗셈', steps: 1 },
-    { scope: '2.2 다항식 계산 ~ 2.2.3 등식의 변형', steps: 1 },
-  ];
-
-  let id = 1;
-  for (const section of sections) {
-    for (let step = 1; step <= section.steps; step++) {
-      const total = 7 + Math.floor(Math.random() * 14); // 7~20
-      const subj = Math.floor(Math.random() * total);
-      const obj = total - subj;
-
-      // Create random difficulty bar distribution
-      const bars: { color: string; percent: number }[] = [];
-      let remaining = 100;
-      const colors = ['#22c55e', '#eab308', '#f97316', '#ef4444', '#ec4899'];
-      for (let i = 0; i < colors.length - 1; i++) {
-        const val = i < colors.length - 2 ? Math.floor(Math.random() * remaining * 0.6) : Math.floor(remaining * 0.7);
-        bars.push({ color: colors[i], percent: Math.min(val, remaining) });
-        remaining -= val;
-        if (remaining <= 0) break;
-      }
-      if (remaining > 0) {
-        bars.push({ color: colors[colors.length - 1], percent: remaining });
-      }
-
-      const examName = section.steps > 1
-        ? `${prefix}_${section.scope.split(' ')[0]}${section.scope.split(' ').pop()}_step${step}`
-        : `${prefix}_${section.scope.split(' ')[0]}${section.scope.split(' ').pop()}`;
-
-      baseExams.push({
-        id: `exam-${id++}`,
-        subject: isHigh ? '고등' : '중등',
-        subjectDetail: isHigh ? '공통수학1' : '중2',
-        scope: section.scope,
-        name: examName,
-        totalProblems: total,
-        subjectiveCount: subj,
-        objectiveCount: obj,
-        difficultyBars: bars,
-      });
-    }
-  }
-
-  return baseExams;
+  void folderName; void subFolder;
+  return [];
 }
 
 // ★ 학원자료(진단평가지) 는 이제 DB 에서 fetch — exams.is_diagnostic=true 인 것만.
@@ -496,7 +345,7 @@ export default function MaterialsPage() {
   // State
   const [grade, setGrade] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<TabType>('provider');
+  const [activeTab, setActiveTab] = useState<TabType>('academy');
   const [currentPage, setCurrentPage] = useState(1);
 
   // Folder navigation state
@@ -742,114 +591,6 @@ export default function MaterialsPage() {
           {/* Left Column */}
           {/* ============================================================ */}
           <section className="col-span-12 lg:col-span-4 flex h-full flex-col gap-3 min-h-0">
-            {/* 과사람 제공 자료 */}
-            <div className="flex flex-col overflow-hidden rounded-xl border border-subtle bg-surface-raised flex-shrink-0">
-              <div className="border-b border-subtle px-4 py-3 flex justify-between items-start">
-                <div>
-                  <h2 className="text-sm font-bold text-content-primary">과사람 제공 자료</h2>
-                  <p className="text-[11px] text-content-tertiary">제공 폴더를 선택하여 시험지를 확인하세요.</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-content-tertiary">학년</span>
-                  <div className="relative">
-                    <select
-                      value={grade}
-                      onChange={(e) => handleGradeChange(e.target.value)}
-                      className="h-9 appearance-none rounded-full border border bg-surface-card pl-3 pr-8 text-xs font-medium text-content-primary focus:outline-none focus:ring-1 focus:ring-white/30"
-                      style={{ width: '120px' }}
-                    >
-                      {gradeOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-content-tertiary" />
-                  </div>
-                </div>
-              </div>
-
-              <div className="px-3 py-3 max-h-[200px] overflow-y-auto scrollbar-thin">
-                {/* Breadcrumb back button */}
-                {selectedFolder && (
-                  <button
-                    onClick={handleGoBack}
-                    className="flex items-center gap-1.5 mb-2 text-xs font-medium text-content-secondary hover:text-content-primary transition-colors"
-                  >
-                    <ArrowLeft size={12} />
-                    <span>그룹으로 돌아가기</span>
-                    {selectedFolder && (
-                      <span className="text-content-tertiary ml-1">{selectedFolder.name}</span>
-                    )}
-                  </button>
-                )}
-
-                {/* Folder cards or sub-folders */}
-                {!selectedGroup ? (
-                  // Show groups for grade selection
-                  filteredGroups.length > 0 ? (
-                    <div className="space-y-1.5">
-                      {filteredGroups.map((group) => (
-                        <button
-                          key={group.id}
-                          type="button"
-                          onClick={() => handleSelectGroup(group)}
-                          className="w-full text-left rounded-lg border border-subtle bg-surface-card/50 px-3 py-2.5 hover:border-white/[.14] hover:bg-white/[.06] transition-all"
-                        >
-                          <span className="text-sm font-medium text-content-primary">{group.name}</span>
-                          <span className="text-[10px] text-content-muted ml-2">{group.folders.length}개 폴더</span>
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-content-tertiary text-xs p-3">학년을 선택해 주세요.</p>
-                  )
-                ) : !selectedFolder ? (
-                  // Show folder cards in grid
-                  <div className="flex flex-wrap gap-2">
-                    {selectedGroup.folders.map((folder) => (
-                      <button
-                        key={folder.id}
-                        type="button"
-                        onClick={() => handleSelectFolder(folder)}
-                        className="flex items-center gap-2 rounded-lg border border-subtle bg-surface-card/50 px-3 py-2 hover:border-white/[.14] hover:bg-white/[.06] transition-all text-left"
-                      >
-                        <Folder size={14} className="text-content-tertiary shrink-0" />
-                        <div className="min-w-0">
-                          <div className="text-xs font-medium text-content-primary truncate">{folder.name}</div>
-                          {folder.subfolderCount > 0 && (
-                            <div className="text-[10px] text-content-muted flex items-center gap-1">
-                              <FolderOpen size={9} />
-                              <span>{folder.subfolderCount}개 폴더</span>
-                            </div>
-                          )}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  // Show sub-folders
-                  <div className="flex flex-wrap gap-2">
-                    {selectedFolder.children?.map((sub) => (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        onClick={() => handleSelectSubFolder(sub)}
-                        className={`flex items-center gap-2 rounded-lg border px-3 py-2 transition-all text-left ${
-                          selectedSubFolder?.id === sub.id
-                            ? 'border-white/[.14] bg-white/[.08]'
-                            : 'border-subtle bg-surface-card/50 hover:border-white/[.14] hover:bg-white/[.06]'
-                        }`}
-                      >
-                        <Folder size={13} className={selectedSubFolder?.id === sub.id ? 'text-content-primary' : 'text-content-tertiary'} />
-                        <span className={`text-xs font-medium ${selectedSubFolder?.id === sub.id ? 'text-content-primary' : 'text-content-secondary'}`}>
-                          {sub.name}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
             {/* 학원자료 목록 */}
             <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-subtle bg-surface-raised min-h-0">
               <div className="border-b border-subtle px-4 py-3 flex justify-between items-start flex-shrink-0">
@@ -961,16 +702,6 @@ export default function MaterialsPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setActiveTab('provider')}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
-                      activeTab === 'provider'
-                        ? 'border border-white/[.14] bg-white/[.08] text-content-primary'
-                        : 'bg-surface-raised text-content-tertiary hover:text-content-secondary'
-                    }`}
-                  >
-                    과사람 제공 자료
-                  </button>
                   <button
                     onClick={() => setActiveTab('academy')}
                     className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${

@@ -14,11 +14,9 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
-import { heatmapData, classStatus, heatmapConfig } from '@/lib/mock-data';
 import { useDashboardStats, useActivityLogs } from '@/hooks';
 import { motion } from 'framer-motion';
 import { useState, useMemo, useEffect } from 'react';
-import { StudentAnalysisModal } from '@/components/dashboard/StudentAnalysisModal';
 
 // ============================================================================
 // 현황판 카드 컴포넌트
@@ -144,11 +142,25 @@ function formatNoticeDate(iso: string): string {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [selectedCell, setSelectedCell] = useState<{ student: string; unit: string; score: number } | null>(null);
+
 
   // 실데이터 훅 사용
   const { stats, monthlyExams, isLoading: statsLoading } = useDashboardStats();
   const { logs: activityLogs } = useActivityLogs(5);
+  // 반 현황 — /api/classes (활성 반, 재원생 수)
+  const [classRows, setClassRows] = useState<Array<{ id: string; name: string; count: number }> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/classes', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { classes: [] }))
+      .then((d) => {
+        if (!alive) return;
+        const rows = ((d.classes || []) as Array<Record<string, unknown>>).filter((c) => c.is_active !== false);
+        setClassRows(rows.map((c) => ({ id: c.id as string, name: c.name as string, count: (c.enrolledCount as number) || 0 })));
+      })
+      .catch(() => alive && setClassRows([]));
+    return () => { alive = false; };
+  }, []);
 
   // 공지사항 (실데이터)
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -196,14 +208,6 @@ export default function DashboardPage() {
     month: 'long',
     day: 'numeric',
   });
-
-  // AI 포인트 (mock - 추후 실데이터 연동)
-  const aiPoints = {
-    monthUsage: 83,
-    balance: 899,
-    warningThreshold: 5,
-    status: 'normal' as const, // 'normal' | 'warning' | 'critical'
-  };
 
   return (
     <div className="space-y-8 p-2">
@@ -421,32 +425,6 @@ export default function DashboardPage() {
 
           {/* 우측 사이드 섹션 */}
           <div className="w-full lg:w-64 shrink-0 space-y-5 lg:border-l lg:border-subtle lg:pl-6">
-            {/* AI 포인트 */}
-            <div>
-              <h4 className="text-xs font-semibold text-content-tertiary mb-3">AI 포인트</h4>
-              <div className="mb-3">
-                <p className="text-[10px] text-content-muted mb-1">{selectedMonth}월 사용량</p>
-                <p className="text-2xl font-bold tabular-nums tracking-tight text-content-primary">
-                  {aiPoints.monthUsage} P
-                </p>
-              </div>
-              <div className="space-y-2">
-                <div className={`flex items-center justify-between p-2.5 ${RADIUS.control} ${PANEL_INSET}`}>
-                  <span className="text-xs text-content-secondary">현재 잔액</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold tabular-nums text-content-primary">{aiPoints.balance} P</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-bold">
-                      정상
-                    </span>
-                  </div>
-                </div>
-                <div className={`flex items-center justify-between p-2.5 ${RADIUS.control} ${PANEL_INSET}`}>
-                  <span className="text-xs text-content-secondary">경고 임계치</span>
-                  <span className="text-sm font-bold tabular-nums text-content-tertiary">{aiPoints.warningThreshold} P</span>
-                </div>
-              </div>
-            </div>
-
             {/* DB 문제 현황 */}
             <div>
               <h4 className="text-xs font-semibold text-content-tertiary mb-3">DB 문제 현황</h4>
@@ -467,122 +445,11 @@ export default function DashboardPage() {
         </div>
       </SurfacePanel>
 
-      {/* 3. AI 취약 단원 히트맵 + 빠른 작업 */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Heatmap (2 cols) */}
-        <SurfacePanel title="AI 취약 단원 분석" className="lg:col-span-2">
-
-          <div className="overflow-x-auto pb-4">
-            <div className="min-w-[550px]">
-              <div className="relative">
-                <div
-                  className="absolute -left-6 top-1/2 -translate-y-1/2 -rotate-90 text-[10px] text-content-tertiary font-medium whitespace-nowrap"
-                  style={{ transformOrigin: 'center center' }}
-                >
-                  학생
-                </div>
-
-                <div className="ml-4">
-                  {/* Unit Headers */}
-                  <div className="grid grid-cols-[100px_repeat(10,1fr)] gap-[1.5px] mb-2">
-                    <div />
-                    {heatmapConfig.units.map((unit, i) => (
-                      <motion.div
-                        key={i}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: 0.2 + i * 0.03 }}
-                        className="text-[10px] text-content-tertiary text-center flex items-end justify-center break-keep leading-tight pb-1"
-                      >
-                        {unit}
-                      </motion.div>
-                    ))}
-                  </div>
-
-                  {/* Data Grid */}
-                  <motion.div
-                    variants={{
-                      hidden: { opacity: 0 },
-                      show: { opacity: 1, transition: { staggerChildren: 0.05 } },
-                    }}
-                    initial="hidden"
-                    animate="show"
-                    className="grid grid-cols-[100px_repeat(10,1fr)] gap-[1.5px]"
-                  >
-                    {heatmapConfig.students.map((student) => (
-                      <div key={student} className="contents">
-                        <div className="text-[10px] font-medium text-content-tertiary text-right pr-3 py-1 whitespace-nowrap flex items-center justify-end">
-                          {student}
-                        </div>
-                        {heatmapConfig.units.map((unit) => {
-                          const cell = heatmapData.find((d) => d.student === student && d.unit === unit);
-                          const score = cell?.score || 0;
-                          const getColor = (s: number) => {
-                            if (s === 0) return '#18181b';
-                            const t = s / 100;
-                            const l = 20 + t * 45;
-                            const sat = 45 + t * 40;
-                            return `hsl(232, ${sat}%, ${l}%)`;
-                          };
-                          return (
-                            <motion.div
-                              key={`${student}-${unit}`}
-                              variants={{
-                                hidden: { opacity: 0, scale: 0.9 },
-                                show: { opacity: 1, scale: 1 },
-                              }}
-                              onClick={() => setSelectedCell({ student, unit, score })}
-                              className="relative group h-7 rounded-[2px] transition-all duration-200 cursor-pointer border border-transparent hover:border-white/20 hover:brightness-110 hover:z-10"
-                              style={{ backgroundColor: getColor(score) }}
-                            >
-                              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 rounded-lg bg-surface-base/80 backdrop-blur-md border border-white/10 shadow-2xl pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-50 min-w-[120px]">
-                                <div className="text-[10px] text-content-tertiary tracking-wide mb-1 font-medium">{student}</div>
-                                <div className="text-content-primary text-xs font-semibold mb-1.5">{unit}</div>
-                                <div className="flex items-center justify-between text-xs pt-1 border-t border-white/10">
-                                  <span className="text-content-secondary">Proficiency</span>
-                                  <span className="text-indigo-400 font-bold font-mono">{score}%</span>
-                                </div>
-                              </div>
-                            </motion.div>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </motion.div>
-
-                  <div className="text-[10px] text-content-tertiary text-center mt-3 font-medium">단원</div>
-                </div>
-              </div>
-
-              {/* Legend */}
-              <div className="flex items-center justify-end gap-3 mt-5 pt-3 border-t border-subtle">
-                <span className="text-[10px] uppercase tracking-wider text-content-muted font-medium">Proficiency Index</span>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-content-tertiary font-medium">Low</span>
-                  <div className="flex gap-[1px] h-2">
-                    {[0, 20, 40, 60, 80, 100].map((s) => {
-                      const t = s / 100;
-                      const l = 20 + t * 45;
-                      const sat = 45 + t * 40;
-                      return (
-                        <div
-                          key={s}
-                          className="w-3 first:rounded-l-sm last:rounded-r-sm"
-                          style={{ backgroundColor: `hsl(232, ${sat}%, ${l}%)` }}
-                        />
-                      );
-                    })}
-                  </div>
-                  <span className="text-[10px] text-content-tertiary font-medium">High</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </SurfacePanel>
-
+      {/* 3. 빠른 작업 */}
+      <div>
         {/* 빠른 작업 */}
-        <SurfacePanel title="빠른 작업" className="self-start">
-          <div className="grid grid-cols-2 gap-3">
+        <SurfacePanel title="빠른 작업">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
               { label: '시험지 자산화', icon: Upload, href: '/dashboard/cloud' },
               { label: '시험지 마법사', icon: Wand2, href: '/dashboard/create' },
@@ -627,54 +494,35 @@ export default function DashboardPage() {
           </div>
         </SurfacePanel>
 
-        {/* 오늘의 수업 현황 */}
+        {/* 반 현황 — 실제 반 목록 */}
         <SurfacePanel
-          title="오늘의 수업 현황"
+          title="반 현황"
           right={
-            <Link
-              href="/dashboard/classes"
-              className="text-xs text-content-tertiary hover:text-content-primary flex items-center gap-1 transition-colors"
-            >
-              전체 일정 <ArrowRight className="w-3 h-3" />
+            <Link href="/tutor/classes" className="text-xs text-content-tertiary hover:text-content-primary flex items-center gap-1 transition-colors">
+              전체 반 <ArrowRight className="w-3 h-3" />
             </Link>
           }
         >
           <div className="space-y-2">
-            {classStatus.map((cls) => (
-              <div
-                key={cls.id}
-                className={`flex items-center justify-between p-3 ${RADIUS.control} ${PANEL_INSET} transition-colors hover:border-white/[.12]`}
-              >
-                <div>
-                  <h4 className="text-sm font-medium text-content-primary mb-0.5">{cls.name}</h4>
-                  <p className="text-xs text-content-tertiary flex items-center gap-2">
-                    <span>{cls.time}</span>
-                    <span className="w-1 h-1 bg-zinc-700 rounded-full" />
-                    <span>{cls.students}명</span>
-                  </p>
-                </div>
-                <span
-                  className={`px-2 py-1 rounded-lg text-xs font-medium ${
-                    cls.status === 'active'
-                      ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                      : cls.status === 'scheduled'
-                      ? 'bg-surface-raised text-content-secondary border border-subtle'
-                      : 'bg-surface-card text-content-muted border border-subtle'
-                  }`}
+            {classRows === null ? (
+              <div className="h-10 rounded-lg bg-white/5 animate-pulse" aria-label="불러오는 중" />
+            ) : classRows.length === 0 ? (
+              <p className="py-6 text-center text-xs text-content-tertiary">아직 만든 반이 없습니다.</p>
+            ) : (
+              classRows.slice(0, 6).map((cls) => (
+                <Link
+                  key={cls.id}
+                  href={`/dashboard/class/${cls.id}`}
+                  className={`flex items-center justify-between p-3 ${RADIUS.control} ${PANEL_INSET} transition-colors hover:border-white/[.12]`}
                 >
-                  {cls.status === 'active' ? '수업 중' : cls.status === 'scheduled' ? '예정' : '종료'}
-                </span>
-              </div>
-            ))}
+                  <h4 className="text-sm font-medium text-content-primary">{cls.name}</h4>
+                  <span className="text-xs tabular-nums text-content-tertiary">{cls.count}명</span>
+                </Link>
+              ))
+            )}
           </div>
         </SurfacePanel>
       </div>
-
-      <StudentAnalysisModal
-        isOpen={!!selectedCell}
-        onClose={() => setSelectedCell(null)}
-        data={selectedCell}
-      />
     </div>
   );
 }
