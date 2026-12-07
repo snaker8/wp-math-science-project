@@ -37,6 +37,8 @@ interface StudentRow {
   grade: string;
   school: string | null;
   className: string;
+  /** 첫 번째 소속 반 id — 출제 창이 반 과제로도 올릴 때 쓴다 (roster 학생은 없음) */
+  classId?: string | null;
   email: string | null;
   phone: string | null;
   instituteId: string | null;
@@ -112,6 +114,7 @@ export async function GET(request: Request) {
   // 반(class) 파생 — users 에 컬럼 없음. class_enrollments(ACCEPTED) → classes.name.
   const studentIds = (data || []).map((u: Record<string, unknown>) => u.id as string);
   const classByStudent = new Map<string, string>();
+  const classIdByStudent = new Map<string, string>();
   if (studentIds.length > 0) {
     const { data: enr } = await sb
       .from('class_enrollments')
@@ -127,7 +130,7 @@ export async function GET(request: Request) {
     (enr || []).forEach((e: Record<string, unknown>) => {
       const sid = e.student_id as string;
       const cname = classNameById.get(e.class_id as string) || '';
-      if (sid && cname && !classByStudent.has(sid)) classByStudent.set(sid, cname);
+      if (sid && cname && !classByStudent.has(sid)) { classByStudent.set(sid, cname); classIdByStudent.set(sid, e.class_id as string); }
     });
   }
 
@@ -137,6 +140,7 @@ export async function GET(request: Request) {
     grade: gradeLabel(u.grade),
     school: (u.school as string | null) || null,
     className: classByStudent.get(u.id as string) || '',
+    classId: classIdByStudent.get(u.id as string) || null,
     email: (u.email as string | null) || null,
     phone: (u.phone as string | null) || null, // 학생 정보 수정(전화번호) 편집 폼 프리필용
     instituteId: (u.institute_id as string | null) || null,
