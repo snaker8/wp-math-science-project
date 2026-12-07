@@ -14,6 +14,7 @@
 // 다음 PR (3차): PDF 출력
 // ============================================================================
 
+import Link from 'next/link';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -108,7 +109,7 @@ const SOURCE_TABS: Array<{
   {
     id: 'diagnostic',
     label: '진단평가',
-    description: 'BS · DD · PT · SC — 진단 회차별 시험지',
+    description: '진단평가 회차별 시험지',
     icon: ClipboardCheck,
     color: 'indigo',
     available: true,
@@ -124,7 +125,7 @@ const SOURCE_TABS: Array<{
   {
     id: 'textbook',
     label: '시중교재',
-    description: '교재(book_groups) → 시험지 → 문제',
+    description: '교재 → 시험지 → 문제',
     icon: Library,
     color: 'amber',
     available: true,
@@ -975,8 +976,17 @@ export default function ExamCreatePage() {
               </p>
             </div>
           </div>
-          <div className="text-xs text-zinc-400">
-            선택한 문항 <span className="font-bold text-content-primary tabular-nums">{pickedList.length}</span>개
+          <div className="flex items-center gap-4">
+            <Link
+              href="/dashboard/create"
+              className="rounded-full border border-white/[.12] bg-white/[.04] px-3.5 py-1.5 text-xs font-semibold text-content-secondary hover:bg-white/[.08] hover:text-content-primary"
+              title="유형과 문항 수·난이도 비율을 정하면 자동으로 뽑아 줍니다 (중복 출제 방지 포함)"
+            >
+              유형·난이도 비율로 자동 뽑기
+            </Link>
+            <div className="text-xs text-zinc-400">
+              선택한 문항 <span className="font-bold text-content-primary tabular-nums">{pickedList.length}</span>개
+            </div>
           </div>
         </div>
 
@@ -1023,7 +1033,7 @@ export default function ExamCreatePage() {
           <aside className="w-[320px] flex-shrink-0 overflow-y-auto border-r border-zinc-800/50 bg-zinc-950/40 p-4">
             <div className="mb-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-content-tertiary">진단평가 시험지</h3>
-              <p className="mt-1 text-[10px] text-zinc-500">BS · DD · PT · SC 회차별</p>
+              <p className="mt-1 text-[10px] text-zinc-500">회차별</p>
             </div>
             {diagLoading ? (
               <div className="flex items-center gap-2 text-xs text-zinc-500 py-4">
@@ -2211,7 +2221,7 @@ export default function ExamCreatePage() {
                   <p className="text-sm text-zinc-400 mb-4">{tab.description}</p>
                   <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3 text-xs text-zinc-500">
                     <Sparkles size={14} className="inline mr-1 text-content-tertiary" />
-                    다음 Phase 에서 활성화됩니다. 현재는 <button
+                    준비 중입니다. 지금은 <button
                       type="button"
                       onClick={() => setActiveTab('all')}
                       className="text-content-secondary underline hover:text-content-primary"

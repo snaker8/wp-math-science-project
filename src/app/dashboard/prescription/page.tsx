@@ -3,5 +3,5 @@
 import { redirect } from 'next/navigation';
 
 export default function PrescriptionRemoved() {
-  redirect('/dashboard/class');
+  redirect('/tutor/classes');
 }

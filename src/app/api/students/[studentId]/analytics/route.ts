@@ -294,6 +294,17 @@ export async function GET(
       };
     });
 
+  // 이 학생이 들어 있는 반 — 학생 상세에서 반 허브 「학습 분석」을 같은 판정으로 보여 주려고 (학생 접근은 위에서 확인됨)
+  const { data: enr } = await sb
+    .from('class_enrollments')
+    .select('class_id, classes(id, name, is_active)')
+    .eq('student_id', studentId)
+    .eq('status', 'ACCEPTED');
+  const classes = ((enr ?? []) as Array<{ class_id: string; classes: { id: string; name: string; is_active: boolean | null } | { id: string; name: string; is_active: boolean | null }[] | null }>)
+    .map((e) => (Array.isArray(e.classes) ? e.classes[0] : e.classes))
+    .filter((c): c is { id: string; name: string; is_active: boolean | null } => !!c && c.is_active !== false)
+    .map((c) => ({ id: c.id, name: c.name }));
+
   return NextResponse.json({
     student: {
       id: studentId,
@@ -301,6 +312,7 @@ export async function GET(
       grade: studentGrade,
     },
     source,
+    classes,
     summary: {
       totalSessions: sessionList.length,
       totalGraded,

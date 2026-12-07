@@ -8,6 +8,7 @@
 //   성적·진단·관리 탭은 후속 단계에서 기존 페이지 로직 이식 (지금은 진입 링크).
 // ============================================================================
 
+import StudentAnalysisPanel from '@/components/class/StudentAnalysisPanel';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -38,6 +39,7 @@ interface SessionRow {
 interface AnalyticsData {
   student: { id: string; name: string; grade: number | null };
   source?: 'user' | 'roster';
+  classes?: Array<{ id: string; name: string }>;
   summary: {
     totalSessions: number;
     totalGraded: number;
@@ -470,61 +472,22 @@ export default function StudentDetailContent({ studentId, onClose }: { studentId
                   </div>
                 </Card>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <Card title="매쓰싸이 뱅크 대단원 정답률" icon={BarChart3}>
-                    {data.mathsecrHeatmap.length === 0 ? (
-                      <div className="py-8 text-center text-content-tertiary text-sm">
-                        diagnostics.items 가 누적되면 대단원별 α·β·γ 가 표시됩니다.
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="text-content-tertiary uppercase tracking-wider text-left">
-                              <th className="py-2 pr-3">과목</th>
-                              <th className="py-2 pr-3">대단원</th>
-                              <th className="py-2 pr-3 text-right">정답률</th>
-                              <th className="py-2 text-center">상태</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {data.mathsecrHeatmap.slice(0, 20).map((row, i) => {
-                              const r = row as Record<string, unknown>;
-                              const rate = Number(r.correct_rate ?? r.correctRate ?? r.pct ?? 0);
-                              const state = rate >= 80 ? 'α' : rate >= 60 ? 'β' : 'γ';
-                              const stateColor = rate >= 80 ? 'text-emerald-300' : rate >= 60 ? 'text-amber-300' : 'text-rose-300';
-                              return (
-                                <tr key={i} className="border-t border-white/5">
-                                  <td className="py-2 pr-3 text-content-tertiary">{String(r.subject ?? '')}</td>
-                                  <td className="py-2 pr-3 text-content-secondary">{String(r.level1 ?? r.major_unit ?? '')}</td>
-                                  <td className="py-2 pr-3 text-right text-content-secondary">{rate ? `${rate}%` : '-'}</td>
-                                  <td className={`py-2 text-center font-bold ${stateColor}`}>{state}</td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </Card>
-
-                  <Card title="반복 함정 Top 10" icon={AlertTriangle}>
-                    {data.pitfalls.length === 0 ? (
-                      <div className="py-8 text-center text-content-tertiary text-sm">
-                        오답 시 자동 누적되는 함정 기록이 없습니다.
-                      </div>
-                    ) : (
-                      <ul className="space-y-2">
-                        {data.pitfalls.map((p) => (
-                          <li key={p.pitfall_code} className="flex items-center justify-between text-sm py-2 px-3 rounded-lg bg-white/5 border border-white/5">
-                            <div className="font-mono text-xs text-content-secondary">{p.pitfall_code}</div>
-                            <span className="text-rose-300 font-bold text-xs">{p.hitCount}회</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </Card>
-                </div>
+                {/* 유형 숙달 — 반 허브 「학습 분석」과 같은 화면·같은 판정(최근 5문항). 옛 α·β·γ 표와 함정 코드 목록은 걷음(2026-12-07) */}
+                {data.classes && data.classes.length > 0 ? (
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs text-content-tertiary">{data.classes[0].name} 기준</span>
+                      <Link href={`/dashboard/class/${data.classes[0].id}/student/${studentId}`} className="text-xs text-content-secondary hover:text-content-primary underline underline-offset-2">
+                        반 학생 화면에서 열기 (이력·상담 기록)
+                      </Link>
+                    </div>
+                    <StudentAnalysisPanel classId={data.classes[0].id} studentId={studentId} />
+                  </div>
+                ) : (
+                  <div className="py-8 text-center text-content-tertiary text-sm rounded-xl border border-dashed border-white/10">
+                    반에 배정된 학생만 유형별 학습 분석이 표시됩니다.
+                  </div>
+                )}
               </div>
             )}
 

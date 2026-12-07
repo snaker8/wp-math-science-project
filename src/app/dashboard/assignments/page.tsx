@@ -220,7 +220,7 @@ export default function AssignmentsPage() {
           </button>
           {/* 유형분석 — 기존 히트맵으로 연결(중복 구현 회피). 진단 상세는 보고서 안에서 링크. */}
           <Link
-            href={selStudent ? `/tutor/analytics?studentId=${selStudent}` : '/tutor/analytics'}
+            href={selStudent ? `/tutor/analytics?student=${selStudent}` : '/tutor/analytics'}
             className="flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-content-tertiary border-b-2 border-transparent hover:text-content-primary"
             title="학생 성적·히트맵 페이지로 이동"
           >
