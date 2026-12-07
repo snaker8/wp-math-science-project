@@ -349,7 +349,7 @@ export const topNavGroups: NavGroup[] = [
     children: [
       dash('/dashboard/cloud'),              // 과사람클라우드 (시험지·문제 라이브러리)
       dash('/dashboard/skills'),             // 유형/문제관리
-      dash('/dashboard/similar'),            // 출판교재유사
+      // 출판교재 유사문제(/dashboard/similar) 는 전부 가짜 데이터라 걷음(2026-12-07)
       dash('/dashboard/materials'),          // 학원자료
       dash('/dashboard/textbooks'),          // 수학교재 (시중교재 PDF 내려받기, 권한제)
       dash('/dashboard/materials/diagrams'), // 도식 갤러리
