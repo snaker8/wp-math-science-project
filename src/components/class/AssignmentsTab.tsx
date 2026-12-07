@@ -129,7 +129,7 @@ export function AssignmentsTab({ classId, studentIds, onCourseIssued }: { classI
             className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-black transition-opacity hover:opacity-90"
           >
             <Plus className="h-3.5 w-3.5" />
-            과제 내기
+            과제 출제
           </button>
         </div>
       </div>
@@ -343,7 +343,7 @@ function CreateAssignmentModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
       <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-surface-card">
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
-          <h2 className="text-base font-semibold text-content-primary">과제 내기</h2>
+          <h2 className="text-base font-semibold text-content-primary">과제 출제</h2>
           <button onClick={onClose} className="text-content-tertiary hover:text-content-primary">
             <X className="h-4 w-4" />
           </button>
@@ -427,7 +427,7 @@ function CreateAssignmentModal({
             className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-1.5 text-sm font-semibold text-black transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            내기
+            출제
           </button>
         </div>
       </div>

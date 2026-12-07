@@ -2690,16 +2690,16 @@ export default function CloudExamDetailPage() {
               <PlusCircle className="h-4 w-4" />
               <span>문제 추가</span>
             </button>
-            {/* ★ 학생에게 내기 — 어느 시험지·학습지든 이 화면에서 바로 낸다 (대표 2026-12-07). 「만든 시험지 내기」와 같은 모달·같은 라인(POST /api/sessions, EX) */}
+            {/* ★ 학생에게 출제 — 어느 시험지·학습지든 이 화면에서 바로 낸다 (대표 2026-12-07). 「만든 시험지 내기」와 같은 모달·같은 라인(POST /api/sessions, EX) */}
             <button
               type="button"
               onClick={() => setShowDeployModal(true)}
               disabled={problems.length === 0}
-              title="학생을 골라 이 시험지를 냅니다 — 학생별 QR·풀이 화면이 생기고 채점 결과가 학습 분석에 쌓입니다"
+              title="학생을 골라 이 시험지를 출제합니다 — 학생별 QR·풀이 화면이 생기고 채점 결과가 학습 분석에 쌓입니다"
               className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-40"
             >
               <Send className="h-4 w-4" />
-              <span>학생에게 내기</span>
+              <span>학생에게 출제</span>
             </button>
             <button
               type="button"

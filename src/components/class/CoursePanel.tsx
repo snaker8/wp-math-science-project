@@ -217,7 +217,7 @@ export function CoursePanel({
                       title={nextStep ? `${nextStep.unitName} ${nextStep.label}` : '다 냈습니다'}
                     >
                       {busy === `${c.id}:next1` ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
-                      다음 회차 내기
+                      다음 회차 출제
                     </button>
                     <button
                       onClick={() => {
@@ -382,7 +382,7 @@ function StepTable({ classId, course, busy, onIssue, onWrongSimilar, onStep }: {
                           disabled={busy != null}
                           className="rounded border border-white/10 px-2 py-0.5 text-[11px] text-content-secondary hover:border-white/20 hover:text-content-primary disabled:opacity-40"
                         >
-                          {busy === `${course.id}:${s.id}` ? '내는 중' : '내기'}
+                          {busy === `${course.id}:${s.id}` ? '출제 중' : '출제'}
                         </button>
                       )}
                       <button onClick={() => onStep(s.id, 'up')} disabled={busy != null} title="위로" className="rounded p-0.5 text-content-muted hover:text-content-primary disabled:opacity-40"><ArrowUp className="h-3 w-3" /></button>

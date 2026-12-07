@@ -195,7 +195,7 @@ export default function StudentAnalysisPanel({ classId, studentId }: { classId: 
                         <Recent recent={f.recent} />
                         <span className="tabular-nums">{f.correct}/{f.n}</span>
                         {data.twinsReady[f.code] ? <span title="틀린 문항 중 숫자변형(쌍둥이)이 있는 수">숫자변형 {data.twinsReady[f.code]}</span> : null}
-                        <Link href={makeHref(f.codes ?? [f.code.replace(/-\?$/, '')])} className="ml-auto text-content-tertiary underline-offset-2 hover:text-content-primary hover:underline">같은 유형 내기</Link>
+                        <Link href={makeHref(f.codes ?? [f.code.replace(/-\?$/, '')])} className="ml-auto text-content-tertiary underline-offset-2 hover:text-content-primary hover:underline">같은 유형 출제</Link>
                       </div>
                     </li>
                   ))}
