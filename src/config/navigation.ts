@@ -142,8 +142,8 @@ export const dashboardNavItems: NavItem[] = [
   {
     href: '/dashboard/exam-management',
     icon: ClipboardCheck,
-    label: '만든 시험지 내기',
-    description: '만들어 둔 시험지를 그대로 인쇄하거나 학생에게 내기 · 유사 시험지 · 출제 현황',
+    label: '만든 시험지 출제',
+    description: '만들어 둔 시험지를 그대로 인쇄하거나 학생에게 출제 · 유사 시험지 · 출제 현황',
     group: 'main',
   },
   {

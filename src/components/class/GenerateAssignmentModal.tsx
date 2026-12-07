@@ -452,7 +452,7 @@ export function GenerateAssignmentModal({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-1.5 text-sm font-semibold text-black transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                과제로 내기
+                과제로 출제
               </button>
             </div>
           </div>
