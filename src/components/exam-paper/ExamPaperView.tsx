@@ -24,6 +24,7 @@ import {
   Save,
   ChevronDown,
   X,
+  Check,
 } from 'lucide-react';
 import { trackBatchSolution } from '@/components/BatchSolutionNotifier';
 import type { InterpretedFigure } from '@/types/ocr';
@@ -216,6 +217,19 @@ function HwpxHeaderGalleryModal({
 // ============================================================================
 // Exam Paper View (시험지)
 // ============================================================================
+
+// ★ 인쇄 옵션 칩 (2026-12-08 대표 「출처 넣기 등이 너무 작아 잘 안 보이고」) — 체크 상자 + 13px. 켜짐/꺼짐이 한눈에.
+const optChip = (on: boolean) =>
+  `inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
+    on ? 'border-white/40 bg-white/15 text-white' : 'border-zinc-600 text-content-secondary hover:border-zinc-400 hover:text-content-primary'
+  }`;
+function OptBox({ on }: { on: boolean }) {
+  return (
+    <span className={`flex h-3.5 w-3.5 flex-none items-center justify-center rounded-[3px] border ${on ? 'border-white bg-white text-black' : 'border-zinc-500'}`}>
+      {on && <Check className="h-3 w-3" strokeWidth={3} />}
+    </span>
+  );
+}
 
 export function ExamPaperView({
   problems,
@@ -1024,6 +1038,7 @@ export function ExamPaperView({
           </div>
           {/* ★ 매쓰홀릭 인쇄 옵션 3종 (11-print-api §6 「가져올 것」) — 난이도 배지 · 하단 영역 · 양면 */}
           <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-0.5 text-[13px] font-semibold text-content-secondary">넣을 것</span>
             {([
               ['난이도', showLevel, () => setShowLevel((v) => !v), '문항 번호 옆에 개념·기본·실력·심화·고난도 배지'],
               ['출제단원', footerUnit, () => setFooterUnit((v) => !v), '하단에 이 시험지의 대단원'],
@@ -1038,10 +1053,10 @@ export function ExamPaperView({
                 type="button"
                 onClick={toggle}
                 title={hint}
-                className={`rounded-md border px-2 py-1 text-xs transition-colors ${
-                  on ? 'border-white/25 bg-white/10 text-content-primary' : 'border-zinc-700 text-content-tertiary hover:text-content-primary'
-                }`}
+                aria-pressed={on}
+                className={optChip(on)}
               >
+                <OptBox on={on} />
                 {label}
               </button>
             ))}
@@ -1051,10 +1066,10 @@ export function ExamPaperView({
                 type="button"
                 onClick={() => setShowQr((v) => !v)}
                 title="학생용: 첫 쪽 오른쪽 위에 QR 을 넣습니다. 학생이 찍으면 이 학습지 풀이·채점 화면이 열립니다. 선생님용은 끄세요"
-                className={`rounded-md border px-2 py-1 text-xs transition-colors ${
-                  showQr ? 'border-white/25 bg-white/10 text-content-primary' : 'border-zinc-700 text-content-tertiary hover:text-content-primary'
-                }`}
+                aria-pressed={showQr}
+                className={optChip(showQr)}
               >
+                <OptBox on={showQr} />
                 QR
               </button>
             )}
@@ -1064,10 +1079,10 @@ export function ExamPaperView({
                 type="button"
                 onClick={() => setShowSource((v) => !v)}
                 title="문항 번호 옆에 원래 출처(예: 상산고 2021 고1-1 기말 수학상 14번). 유사·변형 문항에는 찍지 않습니다"
-                className={`rounded-md border px-2 py-1 text-xs transition-colors ${
-                  showSource ? 'border-white/25 bg-white/10 text-content-primary' : 'border-zinc-700 text-content-tertiary hover:text-content-primary'
-                }`}
+                aria-pressed={showSource}
+                className={optChip(showSource)}
               >
+                <OptBox on={showSource} />
                 출처
               </button>
               {showSource && ([
@@ -1080,8 +1095,9 @@ export function ExamPaperView({
                   type="button"
                   onClick={() => setSourceKinds((s) => ({ ...s, [k]: !s[k] }))}
                   title={`${label} 문항에 출처를 ${sourceKinds[k] ? '찍지 않습니다' : '찍습니다'}`}
-                  className={`rounded px-1.5 py-0.5 text-[11px] transition-colors ${
-                    sourceKinds[k] ? 'bg-white/10 text-content-primary' : 'text-content-muted line-through hover:text-content-secondary'
+                  aria-pressed={sourceKinds[k]}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-[13px] transition-colors ${
+                    sourceKinds[k] ? 'bg-white/10 text-content-primary' : 'text-content-tertiary line-through hover:text-content-secondary'
                   }`}
                 >
                   {label}
@@ -1089,26 +1105,42 @@ export function ExamPaperView({
               ))}
             </div>
             {/* ★ 그림 크기 — 기본 원래. 줄이고 싶을 때만 (그래프·도형 최대 폭 배율) */}
-            <div className="ml-1 inline-flex items-center gap-1 text-xs text-content-tertiary" title="문항 그림(그래프·도형)의 최대 폭. 원본 시험지 비율에 가깝게 줄입니다">
+            <div className="ml-1 inline-flex items-center gap-1 text-[13px] font-semibold text-content-secondary" title="문항 그림(그래프·도형)의 최대 폭. 원본 시험지 비율에 가깝게 줄입니다">
               그림
               {([[0.65, '작게'], [0.8, '보통'], [1, '원래']] as Array<[0.65 | 0.8 | 1, string]>).map(([v, label]) => (
                 <button key={v} type="button" onClick={() => setFigureScale(v)}
-                  className={`rounded-md border px-2 py-1 transition-colors ${figureScale === v ? 'border-white/25 bg-white/10 text-content-primary' : 'border-zinc-700 text-content-tertiary hover:text-content-primary'}`}>
+                  className={`rounded-md border px-2.5 py-1.5 font-medium transition-colors ${figureScale === v ? 'border-white/40 bg-white/15 text-white' : 'border-zinc-600 text-content-secondary hover:border-zinc-400 hover:text-content-primary'}`}>
                   {label}
                 </button>
               ))}
             </div>
             {/* ★ 표지 — 버튼은 켜고 끄기, 설정은 가운데 모달 (툴바 팝오버는 오른쪽이 잘렸다, 09-21 캡처) */}
+            {/* 2026-12-08 대표 「표지도 첨 사용하는 사람은 멀 선택해야 뜨는지」 — 「표지 넣기」 체크 + 켜지면 옆에 「표지 꾸미기」 */}
             <button
               type="button"
-              onClick={() => { if (!cover.on) setCover((c) => ({ ...c, on: true })); setShowCoverPanel(true); setTimeout(() => document.querySelector('.exam-cover')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 150); }}
+              onClick={() => {
+                const next = !cover.on;
+                setCover((c) => ({ ...c, on: next }));
+                setShowCoverPanel(next);
+                if (next) setTimeout(() => document.querySelector('.exam-cover')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 150);
+              }}
               title="첫 장에 표지를 붙입니다 — 글자 표지 4종 또는 올린 이미지. 제목·부제목·안내문을 따로 쓸 수 있습니다"
-              className={`rounded-md border px-2 py-1 text-xs transition-colors ${
-                cover.on ? 'border-white/25 bg-white/10 text-content-primary' : 'border-zinc-700 text-content-tertiary hover:text-content-primary'
-              }`}
+              aria-pressed={cover.on}
+              className={`ml-1 ${optChip(cover.on)}`}
             >
-              표지 설정{cover.on ? ' ✓' : ''}
+              <OptBox on={cover.on} />
+              표지 넣기
             </button>
+            {cover.on && (
+              <button
+                type="button"
+                onClick={() => { setShowCoverPanel(true); setTimeout(() => document.querySelector('.exam-cover')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 150); }}
+                title="표지 디자인·제목·부제목·안내문을 고칩니다. 왼쪽 미리보기에 바로 반영됩니다"
+                className="inline-flex items-center rounded-md border border-white/40 px-2.5 py-1.5 text-[13px] font-medium text-white underline-offset-2 hover:bg-white/10"
+              >
+                표지 꾸미기
+              </button>
+            )}
             {/* ★ 오른쪽 서랍(배경 가림 없음) — 고치면서 왼쪽 표지 미리보기가 바로 바뀌는 걸 본다 (대표 09-21 「어떻게 보면서 진행하노」) */}
             {showCoverPanel && (
               <div ref={coverPanelRef} className="fixed right-0 top-0 z-[80] flex h-full w-[440px] max-w-[90vw] flex-col border-l border-white/10 bg-surface-raised shadow-2xl print:hidden">
