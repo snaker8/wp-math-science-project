@@ -952,7 +952,7 @@ export function ExamPaperView({
             <button
               type="button"
               onClick={() => setColumns(1)}
-              className={`flex items-center gap-1 px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`flex items-center gap-1 px-3 py-1.5 text-[13px] font-medium transition-colors ${
                 columns === 1
                   ? 'bg-indigo-500/10 text-indigo-400'
                   : 'text-content-tertiary hover:text-content-primary'
@@ -964,7 +964,7 @@ export function ExamPaperView({
             <button
               type="button"
               onClick={() => setColumns(2)}
-              className={`flex items-center gap-1 px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`flex items-center gap-1 px-3 py-1.5 text-[13px] font-medium transition-colors ${
                 columns === 2
                   ? 'bg-indigo-500/10 text-indigo-400'
                   : 'text-content-tertiary hover:text-content-primary'
@@ -982,7 +982,7 @@ export function ExamPaperView({
                 key={preset ?? 'auto'}
                 type="button"
                 onClick={() => setPerPagePreset(preset)}
-                className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
                   perPagePreset === preset
                     ? 'bg-emerald-500/10 text-emerald-400'
                     : 'text-content-tertiary hover:text-content-primary'
@@ -996,7 +996,7 @@ export function ExamPaperView({
           {/* 세로 간격 슬라이더 (자동 모드에서만 표시) */}
           {!perPagePreset && (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-content-tertiary">간격</span>
+              <span className="text-[13px] font-medium text-content-secondary">간격</span>
               <input
                 type="range"
                 min={8}
@@ -1005,12 +1005,12 @@ export function ExamPaperView({
                 onChange={(e) => setGap(Number(e.target.value))}
                 className="w-32 h-1 accent-indigo-500 bg-zinc-700 rounded-lg appearance-none cursor-pointer"
               />
-              <span className="text-xs text-content-tertiary w-8 text-right tabular-nums">{gap}</span>
+              <span className="text-[13px] font-medium text-content-secondary w-8 text-right tabular-nums">{gap}</span>
             </div>
           )}
           {/* ★ 좌우 여백 슬라이더 — 표·긴 보기가 컬럼 폭 침범할 때 줄여서 컨텐츠 폭 확보 */}
           <div className="flex items-center gap-2">
-            <span className="text-xs text-content-tertiary">여백</span>
+            <span className="text-[13px] font-medium text-content-secondary">여백</span>
             <input
               type="range"
               min={20}
@@ -1020,15 +1020,15 @@ export function ExamPaperView({
               className="w-24 h-1 accent-indigo-500 bg-zinc-700 rounded-lg appearance-none cursor-pointer"
               title="페이지 좌우 여백 (px)"
             />
-            <span className="text-xs text-content-tertiary w-8 text-right tabular-nums">{pagePad}</span>
+            <span className="text-[13px] font-medium text-content-secondary w-8 text-right tabular-nums">{pagePad}</span>
           </div>
           {/* ★ 제본 여백 — 묶는 쪽(왼쪽, 양면이면 뒷면은 오른쪽)을 더 비운다. 한글 출력에도 같이 */}
           <div className="flex items-center gap-1.5" title="제본할 쪽에 여백을 더 둡니다. 양면을 켜면 뒷면은 오른쪽에 둡니다">
-            <span className="text-xs text-content-tertiary">제본</span>
+            <span className="text-[13px] font-medium text-content-secondary">제본</span>
             <select
               value={bindingMm}
               onChange={(e) => setBindingMm(Number(e.target.value))}
-              className="text-xs bg-transparent border border-subtle rounded px-1.5 py-0.5 text-content-secondary"
+              className="text-[13px] bg-transparent border border-subtle rounded px-2 py-1.5 text-content-secondary"
             >
               <option value={0}>없음</option>
               <option value={10}>10mm</option>
@@ -1150,7 +1150,7 @@ export function ExamPaperView({
                     표지 넣기
                   </label>
                   <span className="text-[10px] text-content-tertiary">왼쪽 미리보기에 바로 반영</span>
-                  <button type="button" onClick={() => setShowCoverPanel(false)} className="rounded-md border border-white/10 px-2 py-1 text-xs text-content-secondary hover:text-content-primary">닫기</button>
+                  <button type="button" onClick={() => setShowCoverPanel(false)} className="rounded-md border border-white/10 px-2 py-1 text-[13px] text-content-secondary hover:text-content-primary">닫기</button>
                 </div>
                 <div className="flex-1 overflow-y-auto p-4">
                   <CoverPanel value={cover} onChange={setCover} />
@@ -1160,18 +1160,18 @@ export function ExamPaperView({
           </div>
           {/* ★ 미리보기 줌 (인쇄물엔 영향 없음 — 미리보기만 확대/축소) */}
           <div className="flex items-center gap-1">
-            <span className="text-xs text-content-tertiary">줌</span>
+            <span className="text-[13px] font-medium text-content-secondary">줌</span>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
-              className="px-1.5 py-0.5 rounded border text-xs text-content-tertiary hover:text-content-primary"
+              className="px-2 py-1.5 rounded border text-[13px] text-content-tertiary hover:text-content-primary"
               title="미리보기 축소"
             >−</button>
-            <span className="text-xs text-content-tertiary w-9 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
+            <span className="text-[13px] font-medium text-content-secondary w-9 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(1.5, Math.round((z + 0.1) * 10) / 10))}
-              className="px-1.5 py-0.5 rounded border text-xs text-content-tertiary hover:text-content-primary"
+              className="px-2 py-1.5 rounded border text-[13px] text-content-tertiary hover:text-content-primary"
               title="미리보기 확대"
             >+</button>
           </div>
@@ -1180,7 +1180,7 @@ export function ExamPaperView({
             <select
               value=""
               onChange={(e) => { if (e.target.value) applyPreset(e.target.value); }}
-              className="rounded border bg-surface-raised text-content-secondary text-xs px-1.5 py-1 cursor-pointer"
+              className="rounded border bg-surface-raised text-content-secondary text-[13px] px-2 py-1.5 cursor-pointer"
               title="저장한 출력 설정 불러오기"
             >
               <option value="">내 설정 불러오기</option>
@@ -1189,17 +1189,17 @@ export function ExamPaperView({
             <button
               type="button"
               onClick={saveCurrentPreset}
-              className="px-2 py-1 rounded border text-xs text-content-tertiary hover:text-content-primary"
+              className="px-2.5 py-1.5 rounded border text-[13px] text-content-tertiary hover:text-content-primary"
               title="현재 출력 설정을 이름 붙여 저장"
             >설정 저장</button>
           </div>
           {/* ★ PDF(화면 인쇄) 헤더 디자인 갤러리 — 한글 헤더 갤러리와 구분되게 라벨 명시 */}
           <div className="flex items-center gap-1">
-            <span className="text-xs text-content-tertiary">PDF 디자인</span>
+            <span className="text-[13px] font-medium text-content-secondary">PDF 디자인</span>
             <button
               type="button"
               onClick={() => setShowDesignGallery(true)}
-              className="flex items-center gap-1 rounded border bg-surface-raised text-content-secondary text-xs px-2 py-1 cursor-pointer hover:text-content-primary transition-colors"
+              className="flex items-center gap-1 rounded border bg-surface-raised text-content-secondary text-[13px] px-2.5 py-1.5 cursor-pointer hover:text-content-primary transition-colors"
               title="헤더 디자인 갤러리"
             >
               {HEADER_THEMES.find((t) => t.id === headerTheme)?.label ?? '없음'}
@@ -1219,7 +1219,7 @@ export function ExamPaperView({
           )}
           {/* ★ 헤더 강조색 (테마 색) */}
           <div className="flex items-center gap-1">
-            <span className="text-xs text-content-tertiary">색</span>
+            <span className="text-[13px] font-medium text-content-secondary">색</span>
             {HEADER_COLORS.map(({ c, label }) => (
               <button
                 key={c ?? 'none'}
@@ -1235,7 +1235,7 @@ export function ExamPaperView({
           </div>
           {/* 프리셋 모드에서는 자동 간격 표시 */}
           {perPagePreset && pageAutoGaps && (
-            <span className="text-xs text-emerald-400/70">자동 배치</span>
+            <span className="text-[13px] text-emerald-400/70">자동 배치</span>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2 gap-y-2">
@@ -1302,7 +1302,7 @@ export function ExamPaperView({
             className="flex items-center gap-1 rounded-lg border border-sky-500/30 bg-surface-raised px-2 py-1.5 text-sm text-sky-300 hover:bg-sky-500/10 transition-colors"
             title="한글(.hwpx) 헤더 구조 선택 — 미리보기에서 고르기"
           >
-            <span className="text-xs text-content-tertiary">한글 헤더</span>
+            <span className="text-[13px] font-medium text-content-secondary">한글 헤더</span>
             {HWPX_HEADER_STYLES.find((s) => s.id === hwpxHeaderStyle)?.label ?? '에디토리얼'}
             <span className="text-[9px] opacity-70">▾</span>
           </button>
