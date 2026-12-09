@@ -60,6 +60,10 @@ export async function GET(request: NextRequest) {
       if (isDiagnosticParam === 'true' || isDiagnosticParam === '1') q = q.eq('is_diagnostic', true);
       if (diagnosticCategory) q = q.eq('diagnostic_category', diagnosticCategory);
       if (subjectParam) q = q.eq('subject', subjectParam);
+      // ★ 문제은행 보관 묶음(받아 온 문제를 100개씩 묶어 둔 것)은 시험지 목록에 올리지 않는다 (2026-12-10 대표:
+      //   「시험지가 아니라 우리 문제은행 자산」). 문제는 유형으로 찾아 쓴다. 묶음을 직접 볼 때만 ?includeBank=1.
+      //   neq 는 NULL 행도 떨어뜨리므로 or 로 NULL 을 살린다.
+      if (searchParams.get('includeBank') !== '1') q = q.or('exam_type.is.null,exam_type.neq.문제은행');
 
       // ★ 격리 필터 + 트랙 필터 (flag false 시 트랙 필터는 no-op, 기존 동작 그대로)
       //   allowCommonPool: true — exams 도 공통풀(institute_id NULL) 자료는 모든 학원 공유.

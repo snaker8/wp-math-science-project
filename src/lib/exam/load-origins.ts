@@ -4,7 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { assertInstituteAccess } from '@/lib/security/institute-guard';
-import { buildOrigin, type OriginInfo } from '@/lib/exam/origin-label';
+import { buildOrigin, buildVariantOrigin, type OriginInfo } from '@/lib/exam/origin-label';
 
 /**
  * 문항별 출처(원래 시험지 제목 + 원래 번호). 출제 시험지는 exam_type 이 비어 있어 후보에서 빠지고,
@@ -22,14 +22,18 @@ export async function loadOrigins(
   try {
     const links: Array<{ problem_id: string; exam_id: string }> = [];
     const numbers = new Map<string, number | null>();
+    const variantLabel = new Map<string, string>();   // 문제은행 숫자변형 — problems.source_label
     for (let i = 0; i < problemIds.length; i += 300) {
       const chunk = problemIds.slice(i, i + 300);
       const [{ data: ep }, { data: pn }] = await Promise.all([
         sb.from('exam_problems').select('problem_id, exam_id').in('problem_id', chunk).limit(5000),
-        sb.from('problems').select('id, source_number').in('id', chunk),
+        sb.from('problems').select('id, source_number, source_name, source_label').in('id', chunk),
       ]);
       links.push(...((ep as typeof links) || []));
-      ((pn as Array<{ id: string; source_number: number | null }>) || []).forEach((r) => numbers.set(r.id, r.source_number));
+      ((pn as Array<{ id: string; source_number: number | null; source_name: string | null; source_label: string | null }>) || []).forEach((r) => {
+        numbers.set(r.id, r.source_number);
+        if (r.source_name === '문제은행' && r.source_label) variantLabel.set(r.id, r.source_label);
+      });
     }
     const examIds = Array.from(new Set(links.map((l) => l.exam_id)));
     const exams = new Map<string, { title: string | null; exam_type: string | null }>();
@@ -53,6 +57,12 @@ export async function loadOrigins(
       if (out.has(l.problem_id)) continue;
       const o = buildOrigin(exams.get(l.exam_id), numbers.get(l.problem_id));
       if (o) out.set(l.problem_id, o);
+    }
+    // 문제은행 숫자변형 — 원문제(어느 시험지 몇 번)를 「… 변형」으로 찍는다. 원본 출처가 잡힌 문항은 건드리지 않는다.
+    for (const [pid, label] of variantLabel) {
+      if (out.has(pid)) continue;
+      const o = buildVariantOrigin(label);
+      if (o) out.set(pid, o);
     }
   } catch (e) {
     console.error('[loadOrigins] origin lookup error:', e instanceof Error ? e.message : e);

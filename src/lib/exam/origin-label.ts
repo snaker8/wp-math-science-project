@@ -61,3 +61,19 @@ export function buildOrigin(
   if (!base) return null;
   return { label: number ? `${base} ${number}번` : base, kind };
 }
+
+/**
+ * 문제은행 숫자변형 문항의 출처 — problems.source_label `22-1-1-F 휘문고 수학상 15번 숫자변형`
+ *   → `휘문고 2022 고1-1 기말 수학상 15번 변형`.
+ * 원문제가 기출이어도 이 문항은 기출이 아니므로 반드시 「변형」을 붙인다 (기출로 잘못 찍히면 안 된다).
+ * 형식이 아니면 null — 출처 없음으로 둔다.
+ */
+export function buildVariantOrigin(sourceLabel: string | null | undefined): OriginInfo | null {
+  const m = (sourceLabel || '').trim().match(/^(.+?)\s+(\d+)번\s*숫자변형$/);
+  if (!m) return null;
+  const title = m[1].trim();
+  const kind: OriginKind = /^\d{2}-\d-\d-[MF]\s/.test(title) ? 'school' : /^\d{2}-\d{1,2}\s/.test(title) ? 'mock' : 'textbook';
+  const base = formatOriginTitle(title, kind);
+  if (!base) return null;
+  return { label: `${base} ${m[2]}번 변형`, kind };
+}
