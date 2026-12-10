@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildOrigin, formatOriginTitle } from './origin-label';
+import { buildVariantOrigin, buildOrigin, formatOriginTitle } from './origin-label';
 
 describe('formatOriginTitle', () => {
   it('학교기출 고등', () => {
@@ -29,5 +29,19 @@ describe('buildOrigin', () => {
   it('진단평가·출제 시험지는 출처가 아니다', () => {
     expect(buildOrigin({ title: '진단평가A', exam_type: '진단평가' }, 1)).toBeNull();
     expect(buildOrigin({ title: '공통수학1 6단계', exam_type: null }, 1)).toBeNull();
+  });
+});
+
+describe('buildVariantOrigin — 문제은행 숫자변형', () => {
+  it('학교기출 원문제 → 「… 변형」', () => {
+    expect(buildVariantOrigin('22-1-1-F 휘문고 수학상 15번 숫자변형')).toEqual({ label: '휘문고 2022 고1-1 기말 수학상 15번 변형', kind: 'school' });
+  });
+  it('모의고사·교재 원문제', () => {
+    expect(buildVariantOrigin('25-09 교육청 고1 15번 숫자변형')).toEqual({ label: '2025년 9월 교육청 고1 15번 변형', kind: 'mock' });
+    expect(buildVariantOrigin('완쏠 유형 공통수학1 합본 120번 숫자변형')?.kind).toBe('textbook');
+  });
+  it('형식이 아니면 출처 없음', () => {
+    expect(buildVariantOrigin('문제은행')).toBeNull();
+    expect(buildVariantOrigin(null)).toBeNull();
   });
 });
